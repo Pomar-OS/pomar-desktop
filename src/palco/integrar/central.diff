@@ -1,0 +1,66 @@
+--- a/scripts/remote/arquivos/central/central.py	2026-12-24 10:24:52.710893156 -0300
++++ b/scripts/remote/arquivos/central/central.py
+@@ -133,6 +133,16 @@
+     def set_acordado(self, v):
+         self._segurar('macbook-acordado', v, '--power', '--screenSaver')
+ 
++    # Palco (Stage Manager): arquivos/palco, macbook-palco; sem ele o módulo não aparece
++    def palco(self):
++        if not shutil.which('macbook-palco'):
++            return None
++        _, r = _sai(['macbook-palco', 'estado'])
++        return 'ligado=sim' in r
++
++    def set_palco(self, v):
++        QProcess.startDetached('macbook-palco', ['ligar' if v else 'desligar'])
++
+     def escuro(self):
+         try:
+             with open(os.path.expanduser('~/.config/macbook-aparencia')) as f:
+@@ -326,6 +336,11 @@
+         cheio()
+         cam = QPainterPath(); cam.moveTo(12, 3.5); cam.arcTo(QRectF(3.5, 3.5, 17, 17), 90, 180); cam.closeSubpath()
+         p.drawPath(cam)
++    elif nome == 'palco':                 # Stage Manager: o palco e três miniaturas à esquerda
++        p.drawRoundedRect(QRectF(8.5, 5, 12.5, 14), 2.2, 2.2)
++        cheio()
++        for y in (5, 10.5, 16):
++            p.drawRoundedRect(QRectF(3, y, 3.6, 3), 0.8, 0.8)
+     elif nome == 'cafe':
+         p.drawRoundedRect(QRectF(4, 9, 12, 10), 2.5, 2.5)
+         p.drawArc(QRectF(13.5, 10.5, 6, 6), -90 * 16, 180 * 16)
+@@ -701,6 +716,23 @@
+         dir_.addLayout(qd)
+         l1.addLayout(dir_, 1)
+         v.addLayout(l1)
++        # Palco (Stage Manager), um módulo pequeno como no Mac
++        try:
++            import marca
++            nome_palco = marca.nome('stagemanager', 'Palco')
++        except ImportError:
++            nome_palco = 'Palco'
++        self.mod_palco = Modulo()
++        ph = QHBoxLayout(self.mod_palco)
++        ph.setContentsMargins(10, 6, 8, 6)
++        self.palco = Interruptor('palco', nome_palco, 'palco')
++        self.palco.alternado.connect(lambda v: self._fazer(getattr(self.sis, 'set_palco', lambda _: None), v))
++        ph.addWidget(self.palco)
++        l2 = QHBoxLayout()
++        l2.setSpacing(8)
++        l2.addWidget(self.mod_palco, 1)
++        l2.addStretch(1)
++        v.addLayout(l2)
+         # Tela, Teclado, Som
+         self.tela, self.mod_tela = self._deslizante('Tela', 'sol')
+         self.tela.mudou.connect(lambda _: self.atraso_brilho.start())
+@@ -829,6 +861,10 @@
+         self.np.sub = 'Ligado' if self.np.ligado else ''
+         self.escuro.ligado = s.escuro()
+         self.acordado.ligado = s.acordado()
++        pl = getattr(s, 'palco', lambda: None)()
++        self.mod_palco.setVisible(pl is not None)
++        self.palco.ligado = bool(pl)
++        self.palco.sub = 'Ligado' if pl else ''
+         b = s.brilho()
+         ns = getattr(s, 'night_shift', lambda: None)()
+         self.ns.setVisible(ns is not None)

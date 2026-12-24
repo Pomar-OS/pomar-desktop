@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Emoji e Símbolos
+Comment=Insira emoji, símbolos e caracteres especiais em qualquer app
+Exec=macbook-emoji
+Icon=preferences-desktop-emoticons
+Categories=Utility;
+Keywords=emoji;símbolos;caracteres;visualizador de caracteres;character viewer;emoticon;unicode;
+NoDisplay=true
+StartupWMClass=macbook-emoji
+Actions=Visualizador;
+
+[Desktop Action Visualizador]
+Name=Visualizador de Caracteres
+Exec=macbook-emoji --visualizador

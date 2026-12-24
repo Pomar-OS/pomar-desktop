@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Description": "Imagens, fundos dinâmicos, cores e fotos da mesa e da tela de bloqueio",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "kcm_macbook_fundo",
+        "Name": "Plano de Fundo"
+    },
+    "X-KDE-Keywords": "plano de fundo,papel de parede,fundo de tela,imagem da mesa,wallpaper,dinâmico,cor,fotos,pasta,trocar imagem,tela de bloqueio",
+    "X-KDE-System-Settings-Parent-Category": "appearance",
+    "X-KDE-Weight": 2
+}

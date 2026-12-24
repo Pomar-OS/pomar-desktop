@@ -1,0 +1,25 @@
+{
+ "_leia": "Ações dos Cantos Ativos, na ordem do menu. Outros pacotes acrescentam as suas em acoes.d/*.json (mesmo formato: uma lista em \"acoes\"; \"depois\" diz atrás de qual entram). nome aceita {chave} da marca (comum/marca.py). nativo: o KWin faz sozinho quando não há tecla modificadora (borda = ação do [ElectricBorders]; efeito = grupo e chave do efeito). comando: o que o serviço br.pomar.Cantos roda. requer: o programa precisa existir para a ação aparecer.",
+ "acoes": [
+  {"id": "missioncontrol", "nome": "{missioncontrol}", "en": "Mission Control",
+   "nativo": {"efeito": "Effect-overview", "chave": "BorderActivate"},
+   "comando": ["qdbus", "org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component.invokeShortcut", "Overview"]},
+  {"id": "janelas", "nome": "Janelas do Aplicativo", "en": "Application Windows",
+   "nativo": {"efeito": "Effect-windowview", "chave": "BorderActivateClass"},
+   "comando": ["qdbus", "org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component.invokeShortcut", "ExposeClass"]},
+  {"id": "mesa", "nome": "Mesa", "en": "Desktop",
+   "nativo": {"borda": "ShowDesktop"},
+   "comando": ["qdbus", "org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component.invokeShortcut", "Show Desktop"]},
+  {"id": "notificacoes", "nome": "Central de Notificações", "en": "Notification Centre",
+   "comando": ["macbook-notificacoes"], "requer": "macbook-notificacoes"},
+  {"id": "launchpad", "nome": "{launchpad}", "en": "Launchpad",
+   "comando": ["macbook-launchpad"], "requer": "macbook-launchpad"},
+  {"id": "protetor", "nome": "Iniciar Protetor de Tela", "en": "Start Screen Saver",
+   "comando": ["macbook-protetor", "iniciar"], "requer": "macbook-protetor"},
+  {"id": "desligar-tela", "nome": "Desligar Tela", "en": "Put Display to Sleep",
+   "comando": ["sh", "-c", "sleep 0.6; xset dpms force off"], "requer": "xset"},
+  {"id": "bloquear", "nome": "Bloquear Tela", "en": "Lock Screen",
+   "nativo": {"borda": "LockScreen"},
+   "comando": ["qdbus", "org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver.Lock"]}
+ ]
+}

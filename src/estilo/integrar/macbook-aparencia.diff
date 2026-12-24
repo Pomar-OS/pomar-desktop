@@ -1,0 +1,30 @@
+--- a/scripts/remote/arquivos/macos/macbook-aparencia	2026-12-24 08:53:22.313026506 -0300
++++ b/scripts/remote/arquivos/macos/macbook-aparencia
+@@ -26,7 +26,7 @@
+ 
+ # Uma troca por vez, até o fim: cliques repetidos esperam a anterior (senão os modos se misturam).
+ # O módulo "Aparência" acompanha pelo arquivo OCUP e não pode matar a troca no meio.
+-case "${1:-}" in claro|escuro|alternar|efeitos|fundo|fundo-padrao|restaurar)
++case "${1:-}" in claro|escuro|alternar|efeitos|fundo|fundo-padrao|restaurar|estilo)
+   R=${XDG_RUNTIME_DIR:-/tmp}; OCUP=$R/macbook-aparencia.ocupado
+   exec 9>"$R/macbook-aparencia.lock"; flock 9
+   touch "$OCUP"; trap 'rm -f "$OCUP"' EXIT; trap '' HUP TERM INT;;
+@@ -80,6 +80,9 @@
+     [ -f "$fundo" ] && kwriteconfig5 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image \
+       --group General --key Image "file://$fundo"
+   fi
++  # Estilo dos ícones (Escuro/Transparente/Tingido, cor das pastas) e Reduzir transparência: refeitos para o modo
++  # novo (o tema derivado herda o MacTahoe claro/escuro; a Dock opaca e o Kvantum também têm as duas variantes)
++  if command -v macbook-estilo >/dev/null 2>&1; then macbook-estilo atualizar --sem-dock >/dev/null 2>&1 || true; fi
+   # Recarrega o que está aberto
+   qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+   qdbus org.kde.KGlobalSettings /KGlobalSettings notifyChange 0 0 >/dev/null 2>&1   # paleta
+@@ -92,6 +95,8 @@
+   claro|escuro) aplicar "$1";;
+   alternar) [ "$(estado)" = claro ] && aplicar escuro || aplicar claro;;
+   estado) estado;;
++  estilo) shift; command -v macbook-estilo >/dev/null 2>&1 || { echo "macbook-estilo não instalado" >&2; exit 1; }
++          macbook-estilo "$@";;
+   efeitos) "$HOME/.local/bin/macbook-visual" "${2:?leve|medio|completo}" && echo "$2" > "$HOME/.config/macbook-efeitos";;
+   fundo) [ -f "${2:-}" ] || { echo "arquivo não encontrado" >&2; exit 1; }
+          if command -v macbook-fundo >/dev/null 2>&1; then macbook-fundo aplicar "$2"; exit; fi

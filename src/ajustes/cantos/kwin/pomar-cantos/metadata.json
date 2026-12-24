@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Pomar OS"
+            }
+        ],
+        "Description": "Cantos Ativos como no macOS: ações próprias e teclas modificadoras nos cantos da tela",
+        "EnabledByDefault": false,
+        "Icon": "preferences-desktop-screen-edges",
+        "Id": "pomar-cantos",
+        "License": "GPL",
+        "Name": "Cantos Ativos",
+        "Version": "1.0"
+    },
+    "X-KDE-ConfigModule": "",
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

@@ -14,7 +14,11 @@ Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the M
 - A clean menu bar: vault (optional), Wi-Fi, Farol, Control Center and clock, without the overflow arrow
 - Sobre Este Pomar shows the real model, processor, graphics, memory and disk
 - Force Quit (⌥⌘Esc)
-- Settings ▸ Appearance (light, dark, auto, accent color) and Settings ▸ Desktop & Dock
+- Settings ▸ Appearance: light, dark, Default, Dark, Clear or Tinted icons and widgets, folder color, sidebar icon size and Reduce transparency
+- Palco (Stage Manager): the active app in the center and recent apps as live thumbnails on the left; toggled in Control Center, options in Settings ▸ Desktop & Dock
+- Window tiling like Sequoia: drag to the screen edge, the green button menu and the ⌃⌥ arrow shortcuts
+- Hot Corners, Night Shift, Menu Bar (clock and items) and User Picture in Settings
+- Emoji & Symbols (⌃⌘Space) with search in Portuguese and the Character Viewer
 - macOS-style right-click menus on the desktop, the menu bar, the Dock, in apps and in text fields
 
 ## Shortcuts
@@ -23,6 +27,9 @@ Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the M
 |---|---|
 | ⌥⌘Esc | Force Quit |
 | ⌃⌘Q | lock the screen |
+| ⌃⌘Espaço | Emoji & Symbols |
+| ⌃⌥ ← / → | tile window left / right |
+| ⌃⌥F | fill the screen |
 
 ## Use
 

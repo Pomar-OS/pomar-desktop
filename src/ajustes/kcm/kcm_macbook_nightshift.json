@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Description": "Cores mais quentes na tela à noite",
+        "Icon": "redshift-status-on",
+        "Id": "kcm_macbook_nightshift",
+        "Name": "Night Shift"
+    },
+    "X-KDE-Keywords": "night shift,luz noturna,night color,temperatura,cor quente,pôr do sol,telas,tela,azul",
+    "X-KDE-System-Settings-Parent-Category": "display",
+    "X-KDE-Weight": 50
+}

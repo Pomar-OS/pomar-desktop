@@ -88,7 +88,7 @@ def main():
         chamadas.clear()
         app.clipboard().clear()
 
-    VAZIA = ['Nova Pasta', '—', 'Obter Informações', '—', 'Alterar Fundo de Tela…', 'Editar Widgets…', '—',
+    VAZIA = ['Nova Pasta', '—', 'Obter Informações', '—', 'Alterar Plano de Fundo…', 'Editar Widgets…', '—',
              'Usar Pilhas', ['Ordenar Por', ['Nenhum', 'Ajustar à Grade', '—', 'Nome', 'Tipo', 'Data da Última Abertura',
                                              'Data de Adição', 'Data de Modificação', 'Data de Criação', 'Tamanho',
                                              'Etiquetas']],
@@ -199,12 +199,38 @@ def main():
     def outras_acoes_da_mesa():
         limpar_mesa()
         m = novo().menu_mesa()
-        mm.achar(m, 'Alterar Fundo de Tela…').trigger()
+        mm.achar(m, 'Alterar Plano de Fundo…').trigger()
         mm.achar(m, 'Editar Widgets…').trigger()
         mm.achar(m, 'Obter Informações').trigger()
-        assert ['systemsettings', 'kcm_macbook_aparencia'] in chamadas, chamadas
-        assert any('toggleWidgetExplorer' in ' '.join(c) for c in chamadas), chamadas
+        assert ['systemsettings', 'kcm_macbook_fundo'] in chamadas, chamadas
+        # os widgets da Mesa do Pomar (macbook-widgets-mesa), ou o explorador do Plasma sem eles
+        assert any('toggleWidgetExplorer' in ' '.join(c) for c in chamadas) \
+            or ['macbook-widgets-mesa', '--editar'] in chamadas, chamadas
         assert [str(KIO), 'openProperties', QUrl.fromLocalFile(str(MESA)).toString(QUrl.FullyEncoded)] in chamadas
+
+    @caso
+    def usar_pilhas_e_agrupar_por():
+        limpar_mesa()
+        log()
+        e = mm.ler_args(['--mesa', '--pilhas', '0', '--agrupar', 'xyz'])
+        assert e['pilhas'] is False and e['agrupar'] == 'tipo', e
+        t = mm.textos(novo({'id': 71, 'pilhas': False}).menu_mesa(), com_estado=True)
+        assert 'Usar Pilhas' in t and 'Limpar (x)' in t and not any(isinstance(x, list) and x[0] ==
+                                                                    'Agrupar Pilhas Por' for x in t), t
+        m0 = novo({'id': 71, 'pilhas': False}).menu_mesa()
+        mm.achar(m0, 'Usar Pilhas').trigger()
+        x = log()
+        assert 'desktopById(71)' in x and 'writeConfig("macPilhas", true)' in x, x
+        m = novo({'id': 71, 'pilhas': True, 'agrupar': 'adicao'}).menu_mesa()
+        t = mm.textos(m, com_estado=True)
+        o = dict((x[0], x[1]) for x in t if isinstance(x, list))
+        assert '✓Usar Pilhas' in t and 'Limpar' not in t and 'Limpar Por' not in o, t
+        assert o['Agrupar Pilhas Por'] == ['Tipo', 'Data da Última Abertura', '✓Data de Adição', 'Data de Modificação',
+                                           'Data de Criação', 'Etiquetas'], o
+        mm.achar(m, 'Agrupar Pilhas Por', 'Etiquetas').trigger()
+        assert 'writeConfig("macPilhasAgrupar", "etiquetas")' in log()
+        mm.achar(m, 'Usar Pilhas').trigger()
+        assert 'writeConfig("macPilhas", false)' in log()
 
     @caso
     def opcoes_de_visualizacao_aplicam_na_hora():
@@ -321,6 +347,10 @@ def main():
         m = novo().menu_itens([a])
         mm.achar(m, 'Ações Rápidas', 'Girar para a Esquerda').trigger()
         assert ['mogrify', '-auto-orient', '-rotate', '-90', a] in chamadas, chamadas
+        t = mm.textos(novo().menu_itens([a]))
+        assert ['Serviços', ['Definir Imagem como Plano de Fundo']] in t, t
+        mm.achar(novo().menu_itens([a]), 'Serviços', 'Definir Imagem como Plano de Fundo').trigger()
+        assert ['macbook-fundo', 'aplicar', a] in chamadas, chamadas
 
     @caso
     def abrir_com_usa_o_exec_do_app():

@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""Night Shift como no macOS (Ajustes ▸ Telas ▸ Night Shift…), sobre o Night Color do KWin.
+
+Uso:
+  macbook-night-shift estado [--json]
+  macbook-night-shift programar desligado|personalizado|sol [--de HH:MM] [--ate HH:MM]
+  macbook-night-shift temperatura 0-100          0 = Menos Quente, 100 = Mais Quente
+  macbook-night-shift ativar sim|nao             "Ativar Até Amanhã" (até o fim da noite programada, ou 7:00)
+  macbook-night-shift alternar                   liga/desliga agora, como o botão da Central de Controle
+  macbook-night-shift previa 0-100 | previa-fim  mostra a temperatura enquanto o controle é arrastado
+  macbook-night-shift aplicar                    regrava o KWin (no login e quando o "até amanhã" acaba)
+  macbook-night-shift padrao
+
+Configuração: ~/.config/macbook-night-shift.json. O KWin recebe o resultado no grupo [NightColor] do kwinrc
+(kwriteconfig5 --notify: ele relê na hora). "Do pôr ao nascer do sol" usa o modo Location do KWin com o lugar do
+Plano de Fundo (escolhido nos Ajustes, a cidade do Clima ou a do fuso horário); sem lugar, o modo Automatic.
+O "até amanhã" termina num temporizador do systemd do usuário (macbook-night-shift-fim.timer).
+
+Ambiente (testes): MACBOOK_NS_AGORA (data e hora ISO), MACBOOK_NS_FUSO (ex.: America/Sao_Paulo),
+MACBOOK_NS_ZONAS (o zone1970.tab).
+"""
+import math
+import os
+import re
+import sys
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+
+try:
+    import pomar_ajustes as pa
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import pomar_ajustes as pa
+
+__version__ = '1.0.0'
+NOME = 'macbook-night-shift'
+GRUPO = 'NightColor'
+TIMER = 'macbook-night-shift-fim'
+PADRAO = {'programar': 'desligado', 'de': '22:00', 'ate': '07:00', 'temperatura': 50,
+          'manual': {'ligado': False, 'ate': ''}}
+PROGRAMAS = ('desligado', 'personalizado', 'sol')
+
+
+def arq_config():
+    return pa.dir_config() / 'macbook-night-shift.json'
+
+
+def ler_config():
+    return pa.mesclar(PADRAO, pa.ler_json(arq_config(), {}) or {})
+
+
+def gravar_config(cfg):
+    pa.gravar_json(arq_config(), cfg)
+
+
+def agora():
+    a = os.environ.get('MACBOOK_NS_AGORA')
+    if a:
+        d = datetime.fromisoformat(a)
+        return d if d.tzinfo else d.astimezone()
+    return datetime.now().astimezone()
+
+
+def kelvin(t):
+    """0 (Menos Quente) → 5800 K; 50 → 4200 K; 100 (Mais Quente) → 2600 K. Em passos de 100 K."""
+    t = max(0, min(100, int(t)))
+    return int(round((5800 - 32 * t) / 100) * 100)
+
+
+def hora(txt):
+    m = re.fullmatch(r'\s*(\d{1,2}):?(\d{2})\s*', str(txt))
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        raise pa.Erro(f'hora inválida: "{txt}" (use HH:MM)')
+    return time(int(m.group(1)), int(m.group(2)))
+
+
+def hhmm(t):
+    return f'{t.hour:02d}:{t.minute:02d}'
+
+
+# ---------------------------------------------------------------- lugar e sol
+def fuso():
+    f = os.environ.get('MACBOOK_NS_FUSO')
+    if f:
+        return f
+    try:
+        return Path('/etc/timezone').read_text().strip()
+    except OSError:
+        pass
+    try:
+        return os.path.realpath('/etc/localtime').split('/zoneinfo/', 1)[1]
+    except (OSError, IndexError):
+        return ''
+
+
+def _coord(txt):
+    s = -1 if txt[0] == '-' else 1
+    n = txt[1:]
+    if len(n) in (4, 5):
+        g, m, seg = n[:-2], n[-2:], '0'
+    else:
+        g, m, seg = n[:-4], n[-4:-2], n[-2:]
+    return s * (int(g) + int(m) / 60 + int(seg) / 3600)
+
+
+def lugar():
+    """O mesmo lugar do fundo dinâmico: o escolhido no Plano de Fundo, a cidade do Clima, ou a do fuso."""
+    cfg = pa.ler_json(pa.dir_config() / 'macbook-fundo.json', {}) or {}
+    l = cfg.get('local') if isinstance(cfg, dict) else None
+    if isinstance(l, dict) and isinstance(l.get('lat'), (int, float)) and isinstance(l.get('lon'), (int, float)):
+        return {'lat': l['lat'], 'lon': l['lon'], 'nome': l.get('nome', '')}
+    n = pa.ler_json(pa.dir_config() / 'macbook-notificacoes' / 'config.json', {}) or {}
+    c = n.get('clima_local') if isinstance(n, dict) else None
+    if isinstance(c, dict) and isinstance(c.get('lat'), (int, float)) and isinstance(c.get('lon'), (int, float)):
+        return {'lat': c['lat'], 'lon': c['lon'], 'nome': c.get('nome', '')}
+    nome = fuso()
+    for arq in (os.environ.get('MACBOOK_NS_ZONAS'), '/usr/share/zoneinfo/zone1970.tab', '/usr/share/zoneinfo/zone.tab'):
+        if not arq or not nome:
+            continue
+        try:
+            for linha in open(arq, encoding='utf-8'):
+                c = linha.rstrip('\n').split('\t')
+                if not linha.startswith('#') and len(c) >= 3 and c[2] == nome:
+                    m = re.match(r'^([+-]\d+)([+-]\d+)$', c[1])
+                    if m:
+                        return {'lat': round(_coord(m.group(1)), 4), 'lon': round(_coord(m.group(2)), 4),
+                                'nome': nome.split('/')[-1].replace('_', ' ')}
+        except OSError:
+            continue
+    return None
+
+
+def sol(lat, lon, dia, tz):
+    """(nascer, pôr) do sol no dia, na hora local (fórmulas da NOAA). Sem noite ou sem dia: valores fixos."""
+    n = dia.timetuple().tm_yday
+    g = 2 * math.pi / 365 * (n - 1)
+    eq = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g)
+                   - 0.040849 * math.sin(2 * g))
+    dec = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+           + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    la = math.radians(lat)
+    x = math.cos(math.radians(90.833)) / (math.cos(la) * math.cos(dec)) - math.tan(la) * math.tan(dec)
+    x = max(-1.0, min(1.0, x))
+    ha = math.degrees(math.acos(x))
+    meia = datetime.combine(dia, time(0), timezone.utc)
+    nascer = meia + timedelta(minutes=720 - 4 * (lon + ha) - eq)
+    por = meia + timedelta(minutes=720 - 4 * (lon - ha) - eq)
+    return nascer.astimezone(tz), por.astimezone(tz)
+
+
+def proxima(t, depois):
+    """A próxima vez (depois de `depois`, exclusive) em que o relógio marca t."""
+    d = datetime.combine(depois.date(), t, depois.tzinfo)
+    return d if d > depois else d + timedelta(days=1)
+
+
+def noite(cfg, quando, lug=None):
+    """(está na noite programada?, fim dessa noite ou da próxima — onde o "até amanhã" termina)."""
+    p = cfg['programar']
+    if p == 'personalizado':
+        de, ate = hora(cfg['de']), hora(cfg['ate'])
+        ini, fim = proxima(de, quando), proxima(ate, quando)
+        # dentro: o próximo fim vem antes do próximo início
+        return (fim < ini and de != ate), fim
+    if p == 'sol' and lug:
+        tz = quando.tzinfo
+        hoje = quando.date()
+        nascer, por = sol(lug['lat'], lug['lon'], hoje, tz)
+        if quando < nascer:
+            return True, nascer
+        if quando >= por:
+            return True, sol(lug['lat'], lug['lon'], hoje + timedelta(days=1), tz)[0]
+        return False, sol(lug['lat'], lug['lon'], hoje + timedelta(days=1), tz)[0]
+    return False, proxima(time(7, 0), quando)
+
+
+def manual_ativo(cfg, quando):
+    m = cfg['manual']
+    if not m.get('ate'):
+        return None
+    try:
+        ate = datetime.fromisoformat(m['ate'])
+    except ValueError:
+        return None
+    return m['ligado'] if quando < ate else None
+
+
+# ---------------------------------------------------------------- estado
+def estado(cfg=None):
+    cfg = cfg or ler_config()
+    q = agora()
+    lug = lugar() if cfg['programar'] == 'sol' else None
+    na_noite, fim = noite(cfg, q, lug)
+    man = manual_ativo(cfg, q)
+    ligado = na_noite if man is None else man
+    p = cfg['programar']
+    if p == 'personalizado':
+        rotulo = f'Ativar Até as {cfg["ate"]}'
+    elif p == 'sol':
+        rotulo = 'Ativar Até o Nascer do Sol'
+    else:
+        rotulo = 'Ativar Até Amanhã'
+    if ligado:
+        desc = ('Ativado até ' + ('o nascer do sol' if p == 'sol' and lug else ('amanhã' if p == 'desligado' else
+                                                                                f'as {hhmm(fim)}')))
+    elif p == 'personalizado':
+        desc = f'Será ativado às {cfg["de"]}'
+    elif p == 'sol' and lug:
+        desc = 'Será ativado ao pôr do sol'
+    else:
+        desc = ''
+    d = {'programar': p, 'de': cfg['de'], 'ate': cfg['ate'], 'temperatura': cfg['temperatura'],
+         'kelvin': kelvin(cfg['temperatura']), 'ligado': bool(ligado), 'manual': man is not None,
+         'manual_ate': cfg['manual']['ate'] if man is not None else '', 'rotulo_manual': rotulo, 'descricao': desc,
+         'lugar': None, 'sol': None}
+    if p == 'sol':
+        if lug:
+            n, s = sol(lug['lat'], lug['lon'], q.date(), q.tzinfo)
+            d['lugar'] = lug.get('nome') or f'{lug["lat"]:.2f}, {lug["lon"]:.2f}'
+            d['sol'] = {'nascer': hhmm(n), 'por': hhmm(s)}
+        else:
+            d['descricao'] = 'O horário do pôr do sol vem da localização do sistema'
+    return d
+
+
+# ---------------------------------------------------------------- KWin
+def aplicar(cfg=None):
+    """Grava no kwinrc o que deve valer agora e agenda o fim do "até amanhã"."""
+    cfg = cfg or ler_config()
+    q = agora()
+    man = manual_ativo(cfg, q)
+    if man is None and cfg['manual']['ate']:
+        cfg['manual'] = {'ligado': False, 'ate': ''}      # acabou: volta a valer a programação
+        gravar_config(cfg)
+    g = GRUPO
+    pa.kgravar('kwinrc', g, 'NightTemperature', kelvin(cfg['temperatura']), avisar=False)
+    pa.kgravar('kwinrc', g, 'TransitionTime', 20, avisar=False)
+    if man is not None:
+        pa.kgravar('kwinrc', g, 'Mode', 'Constant', avisar=False)
+        pa.kgravar('kwinrc', g, 'Active', bool(man))
+    elif cfg['programar'] == 'personalizado':
+        pa.kgravar('kwinrc', g, 'Mode', 'Times', avisar=False)
+        pa.kgravar('kwinrc', g, 'EveningBeginFixed', cfg['de'].replace(':', ''), avisar=False)
+        pa.kgravar('kwinrc', g, 'MorningBeginFixed', cfg['ate'].replace(':', ''), avisar=False)
+        pa.kgravar('kwinrc', g, 'Active', True)
+    elif cfg['programar'] == 'sol':
+        lug = lugar()
+        if lug:
+            pa.kgravar('kwinrc', g, 'LatitudeFixed', lug['lat'], avisar=False)
+            pa.kgravar('kwinrc', g, 'LongitudeFixed', lug['lon'], avisar=False)
+        pa.kgravar('kwinrc', g, 'Mode', 'Location' if lug else 'Automatic', avisar=False)
+        pa.kgravar('kwinrc', g, 'Active', True)
+    else:
+        pa.kgravar('kwinrc', g, 'Active', False)
+    agendar_fim(cfg if man is not None else None)
+
+
+def agendar_fim(cfg):
+    pa.rodar(['systemctl', '--user', 'stop', TIMER + '.timer'])
+    if not cfg:
+        return
+    ate = datetime.fromisoformat(cfg['manual']['ate']).astimezone()
+    prog = os.path.abspath(sys.argv[0]) if os.path.basename(sys.argv[0]) == NOME else '/usr/local/bin/' + NOME
+    pa.rodar(['systemd-run', '--user', '--quiet', '--collect', f'--unit={TIMER}',
+              '--on-calendar=' + ate.strftime('%Y-%m-%d %H:%M:%S'), prog, 'aplicar'])
+
+
+def ativar(ligar):
+    """O "Ativar Até Amanhã" (e o botão da Central): vale até o fim da noite atual ou da próxima."""
+    cfg = ler_config()
+    q = agora()
+    lug = lugar() if cfg['programar'] == 'sol' else None
+    na_noite, fim = noite(cfg, q, lug)
+    if ligar == na_noite:
+        cfg['manual'] = {'ligado': False, 'ate': ''}      # igual à programação: nada a forçar
+    else:
+        cfg['manual'] = {'ligado': bool(ligar), 'ate': fim.isoformat(timespec='seconds')}
+    gravar_config(cfg)
+    aplicar(cfg)
+
+
+def principal(args):
+    if not args or args[0] in ('-h', '--help', 'ajuda'):
+        print(__doc__.strip())
+        return 0
+    if args[0] == '--version':
+        print(__version__)
+        return 0
+    cmd, resto = args[0], args[1:]
+    if cmd == 'estado':
+        pa.saida(estado(), '--json' in resto)
+    elif cmd == 'programar':
+        if not resto or resto[0] not in PROGRAMAS:
+            raise pa.Erro('programar desligado|personalizado|sol')
+        cfg = ler_config()
+        cfg['programar'] = resto[0]
+        i = 1
+        while i < len(resto):
+            if resto[i] in ('--de', '--ate') and i + 1 < len(resto):
+                cfg[resto[i][2:]] = hhmm(hora(resto[i + 1]))
+                i += 2
+            else:
+                raise pa.Erro(f'opção desconhecida: {resto[i]}')
+        cfg['manual'] = {'ligado': False, 'ate': ''}
+        gravar_config(cfg)
+        aplicar(cfg)
+    elif cmd == 'temperatura':
+        if not resto or not resto[0].lstrip('-').isdigit():
+            raise pa.Erro('temperatura 0-100')
+        cfg = ler_config()
+        cfg['temperatura'] = max(0, min(100, int(resto[0])))
+        gravar_config(cfg)
+        aplicar(cfg)
+        pa.qdbus('org.kde.KWin', '/ColorCorrect', 'org.kde.kwin.ColorCorrect.stopPreview')
+    elif cmd == 'previa':
+        if not resto or not resto[0].lstrip('-').isdigit():
+            raise pa.Erro('previa 0-100')
+        pa.qdbus('org.kde.KWin', '/ColorCorrect', 'org.kde.kwin.ColorCorrect.preview', kelvin(int(resto[0])))
+    elif cmd == 'previa-fim':
+        pa.qdbus('org.kde.KWin', '/ColorCorrect', 'org.kde.kwin.ColorCorrect.stopPreview')
+    elif cmd == 'ativar':
+        if not resto:
+            raise pa.Erro('ativar sim|nao')
+        ativar(pa.sim_nao(resto[0]))
+    elif cmd == 'alternar':
+        ativar(not estado()['ligado'])
+        print('ligado' if estado()['ligado'] else 'desligado')
+    elif cmd == 'aplicar':
+        aplicar()
+    elif cmd == 'padrao':
+        gravar_config(dict(PADRAO, manual=dict(PADRAO['manual'])))
+        aplicar()
+    else:
+        raise pa.Erro(f'comando desconhecido: {cmd} (veja --help)')
+    return 0
+
+
+if __name__ == '__main__':
+    pa.principal(principal, NOME)

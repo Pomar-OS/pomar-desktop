@@ -1,0 +1,37 @@
+--- a/scripts/remote/arquivos/macos/launchpad.py	2026-12-24 10:43:46.260805592 -0300
++++ b/scripts/remote/arquivos/macos/launchpad.py
+@@ -33,6 +33,12 @@
+ from PyQt5.QtNetwork import QLocalServer, QLocalSocket
+ from PyQt5.QtWidgets import QApplication, QLineEdit, QMessageBox, QWidget
+ 
++try:                                     # Aparência ▸ Reduzir transparência (arquivos/estilo)
++    from pomar_estilo import transparencia_reduzida
++except ImportError:
++    def transparencia_reduzida():
++        return False
++
+ COLS, LINHAS, ICONE = 7, 5, 72
+ PCOLS, PLINHAS = 5, 3          # grade dentro de uma pasta aberta
+ POR_PAGINA = COLS * LINHAS
+@@ -604,7 +610,9 @@
+         p = QPainter(self)
+         p.setRenderHint(QPainter.Antialiasing)
+         p.setRenderHint(QPainter.SmoothPixmapTransform)
+-        if self.fundo:
++        if transparencia_reduzida():     # sem vidro: fundo liso, como o Launchpad com Reduzir transparência
++            p.fillRect(self.rect(), QColor(38, 38, 42))
++        elif self.fundo:
+             p.drawPixmap(self.rect(), self.fundo)
+         p.fillRect(self.rect(), QColor(0, 0, 0, 135))
+         if self.zoom != 1.0:
+@@ -665,7 +673,9 @@
+         r = self.painel()
+         caminho = QPainterPath()
+         caminho.addRoundedRect(r, 28, 28)
+-        if self.fundo:        # vidro: o fundo desfocado por baixo, sem a grade aparecendo
++        if transparencia_reduzida():
++            p.fillPath(caminho, QColor(58, 58, 62))
++        elif self.fundo:        # vidro: o fundo desfocado por baixo, sem a grade aparecendo
+             p.save()
+             p.setClipPath(caminho)
+             p.resetTransform()

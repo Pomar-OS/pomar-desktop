@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Barra de Menus como no macOS (Ajustes ▸ Barra de Menus): quais itens aparecem, ocultar a barra
+automaticamente e as opções do relógio.
+
+Uso:
+  macbook-barra estado [--json]
+  macbook-barra item ITEM sim|nao        ITEM: wifi, bluetooth, som, bateria, teclado, farol, central, relogio
+  macbook-barra porcentagem sim|nao      porcentagem ao lado da bateria
+  macbook-barra ocultar nunca|tela-cheia|sempre
+  macbook-barra relogio CHAVE VALOR      estilo digital|analogico; data quando-couber|sempre|nunca;
+                                         dia-semana, 24h, ampm, segundos, piscar sim|nao
+  macbook-barra aplicar                  regrava a barra a partir de ~/.config/macbook-barra.json
+                                         (macbook-layout chama no fim, depois de remontar a barra)
+  macbook-barra padrao
+
+Tudo passa pelo script do Plasma (org.kde.PlasmaShell.evaluateScript): bandeja (shownItems/hiddenItems; o item
+escondido continua carregado, então as teclas de volume e os avisos seguem funcionando), bateria (showPercentage),
+os widgets do Farol, da Central de Controle e do relógio (tirados e postos de novo na ordem do macOS) e as opções
+do relógio br.projeto.notificacoes (config/main.xml dele).
+
+Ambiente (testes): MACBOOK_BARRA_PLASMA (arquivo onde gravar o script do Plasma em vez de rodá-lo).
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+try:
+    import pomar_ajustes as pa
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import pomar_ajustes as pa
+
+__version__ = '1.0.0'
+NOME = 'macbook-barra'
+# Itens da bandeja do sistema: (id do plasmoide, aparece sozinho quando ligado?)
+#   "sozinho": ligado = deixar o próprio item decidir (a bateria some sem bateria); senão vai para shownItems.
+BANDEJA = {'wifi': ('org.kde.plasma.networkmanagement', False), 'bluetooth': ('org.kde.plasma.bluetooth', False),
+           'som': ('org.kde.plasma.volume', False), 'bateria': ('org.kde.plasma.battery', True),
+           'teclado': ('org.kde.plasma.keyboardlayout', False)}
+# Widgets da própria barra, à direita da bandeja, na ordem do macOS
+DIREITA = [('farol', 'org.kde.milou'), ('central', 'br.projeto.central'), ('relogio', 'br.projeto.notificacoes')]
+OCULTAR = {'nunca': 'none', 'tela-cheia': 'none', 'sempre': 'autohide'}
+PADRAO = {
+    'itens': {'wifi': True, 'bluetooth': False, 'som': False, 'bateria': True, 'teclado': False,
+              'farol': True, 'central': True, 'relogio': True},
+    'porcentagem': False,
+    'ocultar': 'tela-cheia',
+    'relogio': {'estilo': 'digital', 'data': 'quando-couber', 'dia-semana': True, '24h': True, 'ampm': True,
+                'segundos': False, 'piscar': False},
+}
+RELOGIO = {'estilo': ('estilo', ('digital', 'analogico')), 'data': ('mostrarData', ('quando-couber', 'sempre', 'nunca')),
+           'dia-semana': ('mostrarDiaSemana', None), '24h': ('usar24h', None), 'ampm': ('mostrarAmPm', None),
+           'segundos': ('mostrarSegundos', None), 'piscar': ('piscar', None)}
+
+
+def arq_config():
+    return pa.dir_config() / 'macbook-barra.json'
+
+
+def ler_config():
+    c = pa.mesclar(PADRAO, pa.ler_json(arq_config(), {}) or {})
+    if c['ocultar'] not in OCULTAR:
+        c['ocultar'] = PADRAO['ocultar']
+    for k, (_, valores) in RELOGIO.items():
+        if valores and c['relogio'][k] not in valores:
+            c['relogio'][k] = PADRAO['relogio'][k]
+    return c
+
+
+def gravar_config(c):
+    pa.gravar_json(arq_config(), c)
+
+
+def tem_bateria():
+    base = Path(os.environ.get('MACBOOK_BARRA_SYS', '/sys')) / 'class' / 'power_supply'
+    try:
+        for d in base.iterdir():
+            if (d / 'type').read_text().strip() == 'Battery' and \
+                    not ((d / 'scope').exists() and (d / 'scope').read_text().strip() == 'Device'):
+                return True
+    except OSError:
+        pass
+    return False
+
+
+# ---------------------------------------------------------------- o script do Plasma
+def script(c):
+    """O JavaScript do Plasma que deixa a barra como em `c`. Devolve 'pronto' (ou 'sem-barra')."""
+    mostrar, esconder, gerenciados = [], [], []
+    for k, (pid, sozinho) in BANDEJA.items():
+        gerenciados.append(pid)
+        if not c['itens'][k]:
+            esconder.append(pid)
+        elif not sozinho:
+            mostrar.append(pid)
+    direita = [pid for k, pid in DIREITA if c['itens'][k]]
+    relogio = {RELOGIO[k][0]: v for k, v in c['relogio'].items()}
+    dados = {'mostrar': mostrar, 'esconder': esconder, 'gerenciados': gerenciados, 'grupo': [p for _, p in DIREITA],
+             'direita': direita, 'ocultar': OCULTAR[c['ocultar']], 'porcentagem': c['porcentagem'],
+             'relogio': relogio}
+    return 'var C = ' + json.dumps(dados, ensure_ascii=False) + ';\n' + r'''
+function lista(v) {
+    if (!v) return [];
+    if (typeof v === "string") return v.split(",").filter(function (x) { return x !== ""; });
+    var r = []; for (var i = 0; i < v.length; i++) r.push(String(v[i])); return r;
+}
+var p = null;
+panels().forEach(function (x) { if (!p && x.location === "top") p = x; });
+if (!p) { print("sem-barra"); } else {
+    p.hiding = C.ocultar;
+    var st = p.widgets("org.kde.plasma.systemtray")[0];
+    var sc = st ? desktopById(st.readConfig("SystrayContainmentId")) : null;
+    if (sc) {
+        sc.currentConfigGroup = ["General"];
+        var fora = function (x) { return C.gerenciados.indexOf(x) < 0; };
+        var mostrados = lista(sc.readConfig("shownItems")).filter(fora).concat(C.mostrar);
+        var escondidos = lista(sc.readConfig("hiddenItems")).filter(fora).concat(C.esconder);
+        sc.writeConfig("shownItems", mostrados);
+        sc.writeConfig("hiddenItems", escondidos);
+        sc.widgets("org.kde.plasma.battery").forEach(function (b) {
+            b.currentConfigGroup = ["General"];
+            b.writeConfig("showPercentage", C.porcentagem);
+        });
+    }
+    // Farol, Central de Controle e relógio: se mudou o conjunto ou a ordem, tira os três e põe de novo.
+    // No Plasma 5.27, addWidget(tipo, x, y) com x no fim da barra põe o widget logo depois da bandeja (sem x,
+    // iria para o começo): por isso entram de trás para frente.
+    var atuais = p.widgets().filter(function (w) { return C.grupo.indexOf(w.type) >= 0; });
+    atuais.sort(function (a, b) { return a.geometry.x - b.geometry.x; });
+    var tipos = atuais.map(function (w) { return w.type; }).join(",");
+    if (tipos !== C.direita.join(",")) {
+        atuais.forEach(function (w) { w.remove(); });
+        var fim = (p.length || 4000) - 2;
+        C.direita.slice().reverse().forEach(function (t) { p.addWidget(t, fim, 2); });
+    }
+    p.widgets("br.projeto.notificacoes").forEach(function (w) {
+        w.currentConfigGroup = ["General"];
+        for (var k in C.relogio) w.writeConfig(k, C.relogio[k]);
+    });
+    print("pronto");
+}
+'''
+
+
+def aplicar(c=None):
+    c = c or ler_config()
+    js = script(c)
+    destino = os.environ.get('MACBOOK_BARRA_PLASMA')
+    if destino:
+        Path(destino).write_text(js, encoding='utf-8')
+        return True
+    r = pa.qdbus('org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell.evaluateScript', js)
+    if r is None or 'pronto' not in r:
+        raise pa.Erro('a barra de menus não respondeu (o Plasma está aberto?)' + (f': {r}' if r else ''))
+    return True
+
+
+def estado():
+    c = ler_config()
+    return dict(c, tem_bateria=tem_bateria(), fundo=pa.fundo_atual(),
+                nomes={'farol': pa.texto_marca('{spotlight}')})
+
+
+def principal(args):
+    if not args or args[0] in ('-h', '--help', 'ajuda'):
+        print(__doc__.strip())
+        return 0
+    cmd, resto = args[0], args[1:]
+    if cmd == '--version':
+        print(__version__)
+        return 0
+    if cmd == 'estado':
+        pa.saida(estado(), '--json' in resto)
+        return 0
+    c = ler_config()
+    if cmd == 'item':
+        if len(resto) < 2 or resto[0] not in c['itens']:
+            raise pa.Erro('item ' + '|'.join(c['itens']) + ' sim|nao')
+        c['itens'][resto[0]] = pa.sim_nao(resto[1])
+    elif cmd == 'porcentagem':
+        if not resto:
+            raise pa.Erro('porcentagem sim|nao')
+        c['porcentagem'] = pa.sim_nao(resto[0])
+    elif cmd == 'ocultar':
+        if not resto or resto[0] not in OCULTAR:
+            raise pa.Erro('ocultar nunca|tela-cheia|sempre')
+        c['ocultar'] = resto[0]
+    elif cmd == 'relogio':
+        if len(resto) < 2 or resto[0] not in RELOGIO:
+            raise pa.Erro('relogio ' + '|'.join(RELOGIO) + ' VALOR')
+        k, v = resto
+        valores = RELOGIO[k][1]
+        if valores:
+            if v not in valores:
+                raise pa.Erro(f'{k}: ' + '|'.join(valores))
+            c['relogio'][k] = v
+        else:
+            c['relogio'][k] = pa.sim_nao(v)
+    elif cmd == 'padrao':
+        c = json.loads(json.dumps(PADRAO))
+    elif cmd != 'aplicar':
+        raise pa.Erro(f'comando desconhecido: {cmd} (veja --help)')
+    if cmd != 'aplicar':
+        gravar_config(c)
+    aplicar(c)
+    return 0
+
+
+if __name__ == '__main__':
+    pa.principal(principal, NOME)

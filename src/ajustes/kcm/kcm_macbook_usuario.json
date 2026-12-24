@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Description": "Sua foto e seu nome no sistema e na tela de login",
+        "Icon": "user-identity",
+        "Id": "kcm_macbook_usuario",
+        "Name": "Foto do Usuário"
+    },
+    "X-KDE-Keywords": "foto,usuário,imagem do usuário,avatar,conta,login,câmera,face,usuários e grupos",
+    "X-KDE-System-Settings-Parent-Category": "personalization",
+    "X-KDE-Weight": 1
+}

@@ -171,6 +171,9 @@ def separar_ext(c):
 # Ordenar Por: (texto, sortMode do Plasma; None = o Plasma não sabe ordenar assim)
 ORDENS = [('Nome', 0), ('Tipo', 6), ('Data da Última Abertura', None), ('Data de Adição', None),
           ('Data de Modificação', 2), ('Data de Criação', None), ('Tamanho', 1), ('Etiquetas', None)]
+# Agrupar Pilhas Por: (valor de macPilhasAgrupar, texto); o agrupamento é do macbook-pilhas (arquivos/pilhas)
+AGRUPAR = [('tipo', 'Tipo'), ('abertura', 'Data da Última Abertura'), ('adicao', 'Data de Adição'),
+           ('modificacao', 'Data de Modificação'), ('criacao', 'Data de Criação'), ('etiquetas', 'Etiquetas')]
 LIMPAR_POR = [('Nome', 0), ('Tipo', 6), ('Data de Modificação', 2), ('Data de Criação', None), ('Tamanho', 1),
               ('Etiquetas', None)]
 # Tamanho dos ícones: iconSize do Plasma → pixels
@@ -579,11 +582,19 @@ class MenuMesa:
             m.separador()
             m.item('Colar Item', self.colar)
         m.separador()
-        m.item('Alterar Fundo de Tela…', lambda: executar('systemsettings', 'kcm_macbook_aparencia'))
-        m.item('Editar Widgets…', lambda: executar('qdbus', 'org.kde.plasmashell', '/PlasmaShell',
-                                                   'org.kde.PlasmaShell.toggleWidgetExplorer'))
+        m.item('Alterar Plano de Fundo…', lambda: executar('systemsettings', 'kcm_macbook_fundo'))
+        m.item('Editar Widgets…', self.editar_widgets)
         m.separador()
-        m.item('Usar Pilhas', ativo=False, dica='O Plasma não tem pilhas na Mesa.')
+        pilhas = self.estado.get('pilhas')          # None: a Mesa não tem pilhas (sem o extra do Pomar)
+        if pilhas is None:
+            m.item('Usar Pilhas', ativo=False, dica='O Plasma não tem pilhas na Mesa.')
+        else:
+            m.item('Usar Pilhas', lambda: self.usar_pilhas(not pilhas), marcado=marca(pilhas))
+            if pilhas:
+                g = m.submenu('Agrupar Pilhas Por')
+                for chave, t in AGRUPAR:
+                    g.item(t, lambda x=chave: self.agrupar_pilhas(x),
+                           marcado=marca(self.estado.get('agrupar', 'tipo') == chave))
         o = m.submenu('Ordenar Por')
         atual, pref = self.estado.get('ordem', 0), ler_pref()
         o.item('Nenhum', lambda: self.ordenar(-1, 'nenhum'), marcado=marca(atual == -1 and pref == 'nenhum'))
@@ -592,12 +603,25 @@ class MenuMesa:
         for t, modo in ORDENS:
             o.item(t, (lambda x=modo: self.ordenar(x)) if modo is not None else None,
                    ativo=modo is not None, marcado=marca(modo is not None and atual == modo))
-        m.item('Limpar', self.limpar, ativo=atual == -1)
-        lp = m.submenu('Limpar Por')
-        for t, modo in LIMPAR_POR:
-            lp.item(t, (lambda x=modo: self.ordenar(x)) if modo is not None else None, ativo=modo is not None)
+        if not pilhas:                               # com pilhas, a Mesa já fica arrumada (como no Finder)
+            m.item('Limpar', self.limpar, ativo=atual == -1)
+            lp = m.submenu('Limpar Por')
+            for t, modo in LIMPAR_POR:
+                lp.item(t, (lambda x=modo: self.ordenar(x)) if modo is not None else None, ativo=modo is not None)
         m.item('Mostrar Opções de Visualização', self.opcoes)
         return m
+
+    def editar_widgets(self):
+        """Os widgets da Mesa do Pomar (macbook-widgets-mesa); sem eles, o explorador do Plasma."""
+        if shutil.which('macbook-widgets-mesa'):
+            return executar('macbook-widgets-mesa', '--editar')
+        return executar('qdbus', 'org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell.toggleWidgetExplorer')
+
+    def usar_pilhas(self, ligar):
+        return escrever_cfg(self.estado.get('id'), [('macPilhas', bool(ligar))])
+
+    def agrupar_pilhas(self, chave):
+        return escrever_cfg(self.estado.get('id'), [('macPilhasAgrupar', chave)])
 
     def nova_pasta(self):
         c = nome_livre(self.mesa, 'pasta sem título')
@@ -685,6 +709,8 @@ class MenuMesa:
         if pasta:
             s.item('Nova Janela do Terminal na Pasta', lambda: executar('konsole', '--workdir', um))
             s.item('Nova Aba do Terminal na Pasta', lambda: executar('konsole', '--new-tab', '--workdir', um))
+        elif n == 1 and imagens:
+            s.item('Definir Imagem como Plano de Fundo', lambda: executar('macbook-fundo', 'aplicar', um))
         else:
             s.item('Nenhum Serviço Aplicável', ativo=False)
         return m
@@ -836,17 +862,21 @@ def segurar_copia(app, caminhos):
 
 def ler_args(argv):
     e = {'modo': None, 'x': None, 'y': None, 'id': None, 'pasta': None, 'ordem': 0, 'tamanho': 3, 'espaco': 1,
-         'previas': True, 'itens': []}
+         'previas': True, 'itens': [], 'pilhas': None, 'agrupar': 'tipo'}
     i = 0
     while i < len(argv):
         a = argv[i]
         if a in ('--mesa', '--itens', '--opcoes', '--segurar-copia'):
             e['modo'] = a[2:]
-        elif a in ('--x', '--y', '--id', '--ordem', '--tamanho', '--espaco', '--previas', '--pasta', '--t') \
-                and i + 1 < len(argv):
+        elif a in ('--x', '--y', '--id', '--ordem', '--tamanho', '--espaco', '--previas', '--pasta', '--t',
+                   '--pilhas', '--agrupar') and i + 1 < len(argv):
             v = argv[i + 1]
             i += 1
-            if a == '--pasta':
+            if a == '--pilhas':
+                e['pilhas'] = v not in ('0', 'false')
+            elif a == '--agrupar':
+                e['agrupar'] = v if v in dict(AGRUPAR) else 'tipo'
+            elif a == '--pasta':
                 e['pasta'] = caminho_local(v) or None
             elif a == '--previas':
                 e['previas'] = v not in ('0', 'false')

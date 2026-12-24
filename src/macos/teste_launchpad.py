@@ -34,7 +34,7 @@ def desktop(ident, nome, cats='', extra=''):
 def preparar():
     desktop('arquivos.desktop', 'Arquivos', 'System;FileManager;')
     desktop('google-chrome.desktop', 'Google Chrome', 'Network;WebBrowser;')
-    desktop('org.kde.kcalc.desktop', 'Calculadora', 'Utility;Calculator;', 'Keywords=contas;matemática;\n')
+    desktop('macbook-calculadora.desktop', 'Calculadora', 'Utility;Calculator;', 'Keywords=contas;matemática;\n')
     desktop('systemsettings.desktop', 'Configurações do Sistema', 'Settings;')
     desktop('org.kde.ark.desktop', 'Ark', 'Utility;Archiving;')
     desktop('org.kde.filelight.desktop', 'Filelight', 'System;')
@@ -150,7 +150,7 @@ def main():
     def organizacao_padrao_como_no_mac():
         w = abrir()
         pg = ids()
-        assert pg[:4] == ['arquivos.desktop', 'google-chrome.desktop', 'org.kde.kcalc.desktop',
+        assert pg[:4] == ['arquivos.desktop', 'google-chrome.desktop', 'macbook-calculadora.desktop',
                           'systemsettings.desktop'], pg[:5]
         assert pg[4] == 'pasta:Outros', pg[4]
         outros = w.org['paginas'][0][4]['apps']
@@ -198,7 +198,7 @@ def main():
         w = abrir()
         QTest.keyClicks(w.busca, 'matematica')    # palavra-chave, sem acento
         res = w.paginas_exibidas()[0]
-        assert res == ['org.kde.kcalc.desktop'], res
+        assert res == ['macbook-calculadora.desktop'], res
         w.busca.clear()
         QTest.keyClicks(w.busca, 'ark')            # também acha apps dentro de pastas
         assert w.paginas_exibidas()[0] == ['org.kde.ark.desktop'], w.paginas_exibidas()[0]
@@ -240,7 +240,7 @@ def main():
     def arrastar_reorganiza_e_salva():
         w = abrir()
         arrastar(w, centro(w, 0, 0), w.celula(0, 3).topLeft() + QPointF(8, 70))
-        assert ids()[:4] == ['google-chrome.desktop', 'org.kde.kcalc.desktop', 'systemsettings.desktop',
+        assert ids()[:4] == ['google-chrome.desktop', 'macbook-calculadora.desktop', 'systemsettings.desktop',
                              'arquivos.desktop'], ids()[:5]
         assert org()['paginas'][0][3] == 'arquivos.desktop', 'ordem não foi salva'
         assert w.editando, 'arrastar deveria entrar no modo de edição, como no Mac'
@@ -376,7 +376,7 @@ def main():
         lpm.main()
         assert not Path(lpm.CONFIG).exists(), 'não apagou a organização'
         w = abrir()
-        assert ids()[:4] == ['arquivos.desktop', 'google-chrome.desktop', 'org.kde.kcalc.desktop',
+        assert ids()[:4] == ['arquivos.desktop', 'google-chrome.desktop', 'macbook-calculadora.desktop',
                              'systemsettings.desktop'], ids()[:4]
 
     @caso

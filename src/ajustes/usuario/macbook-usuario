@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Foto do usuário como no macOS (Usuários e Grupos e o alto dos Ajustes): imagens prontas, câmera ou um arquivo,
+com recorte e zoom no círculo.
+
+Uso:
+  macbook-usuario estado [--json]
+  macbook-usuario definir ARQUIVO [--recorte X,Y,LADO]   o quadrado (em pixels da imagem) que vira a foto;
+                                                          sem recorte: o quadrado do meio
+  macbook-usuario avatar ID                               uma das imagens prontas (ver estado)
+
+A foto (512×512) vai para ~/.face e ~/.face.icon (tela de bloqueio e apps do KDE) e para o AccountsService
+(org.freedesktop.Accounts.User.SetIconFile, pelo D-Bus do sistema: o próprio serviço copia para
+/var/lib/AccountsService/icons/<usuário>, e a tela de login (SDDM) mostra). Mudar a própria foto não pede senha na
+sessão local ativa (polkit org.freedesktop.accounts.change-own-user-data), então não há ajudante root.
+
+Ambiente (testes): MACBOOK_USUARIO_AVATARES (pasta das imagens prontas), MACBOOK_USUARIO_LOGIN.
+"""
+import json
+import os
+import pwd
+import re
+import sys
+from pathlib import Path
+
+try:
+    import pomar_ajustes as pa
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import pomar_ajustes as pa
+
+__version__ = '1.0.0'
+NOME = 'macbook-usuario'
+LADO = 512
+
+
+def login():
+    return os.environ.get('MACBOOK_USUARIO_LOGIN') or pwd.getpwuid(os.getuid()).pw_name
+
+
+def nome_real(u):
+    try:
+        g = pwd.getpwnam(u).pw_gecos.split(',')[0].strip()
+    except KeyError:
+        g = ''
+    return g or u
+
+
+def dir_avatares():
+    d = os.environ.get('MACBOOK_USUARIO_AVATARES')
+    if d:
+        return Path(d)
+    for p in (Path('/usr/local/share/pomar/avatares'), Path(__file__).resolve().parent / 'avatares'):
+        if (p / 'indice.json').is_file():
+            return p
+    return Path('/usr/local/share/pomar/avatares')
+
+
+def avatares():
+    d = dir_avatares()
+    r = []
+    for a in (pa.ler_json(d / 'indice.json', {}) or {}).get('avatares', []):
+        f = d / a.get('arquivo', '')
+        if f.is_file():
+            r.append({'id': a['id'], 'nome': a.get('nome', a['id']), 'caminho': str(f)})
+    return r
+
+
+def foto():
+    f = Path.home() / '.face'
+    return str(f) if f.is_file() else ''
+
+
+def tem_camera():
+    return any(Path('/dev').glob('video*'))
+
+
+def estado():
+    u = login()
+    return {'login': u, 'nome': nome_real(u), 'foto': foto(), 'avatares': avatares(), 'camera': tem_camera()}
+
+
+# ---------------------------------------------------------------- recorte
+def recortar(origem, recorte=None):
+    """QImage 512×512 do quadrado pedido (ou do meio). Partes fora da imagem ficam brancas."""
+    from PyQt5.QtCore import QCoreApplication, QRectF, Qt
+    from PyQt5.QtGui import QImage, QImageReader, QPainter
+    if QCoreApplication.instance() is None:
+        recortar.app = QCoreApplication(['macbook-usuario'])
+    leitor = QImageReader(str(origem))
+    leitor.setAutoTransform(True)           # fotos de celular: a orientação do EXIF, como a prévia mostra
+    img = leitor.read()
+    if img.isNull():
+        raise pa.Erro(f'não é uma imagem: {origem}')
+    w, h = img.width(), img.height()
+    if recorte:
+        x, y, lado = recorte
+    else:
+        lado = min(w, h)
+        x, y = (w - lado) / 2, (h - lado) / 2
+    if lado <= 0:
+        raise pa.Erro('recorte vazio')
+    final = QImage(LADO, LADO, QImage.Format_RGB32)
+    final.fill(Qt.white)
+    p = QPainter(final)
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.drawImage(QRectF(0, 0, LADO, LADO), img, QRectF(x, y, lado, lado))
+    p.end()
+    return final
+
+
+def accounts(caminho):
+    """Avisa o AccountsService (tela de login). Devolve True se ele aceitou."""
+    c, o = pa.rodar(['busctl', 'call', 'org.freedesktop.Accounts', '/org/freedesktop/Accounts',
+                     'org.freedesktop.Accounts', 'FindUserByName', 's', login()])
+    m = re.search(r'"(/org/freedesktop/Accounts/User\d+)"', o or '')
+    if c != 0 or not m:
+        return False
+    c, _ = pa.rodar(['busctl', 'call', '--allow-interactive-authorization=yes', 'org.freedesktop.Accounts',
+                     m.group(1), 'org.freedesktop.Accounts.User', 'SetIconFile', 's', str(caminho)], t=60)
+    return c == 0
+
+
+def definir(origem, recorte=None):
+    img = recortar(origem, recorte)
+    casa = Path.home()
+    face = casa / '.face'
+    tmp = casa / '.face.novo'
+    if not img.save(str(tmp), 'PNG'):
+        raise pa.Erro('não foi possível gravar ~/.face')
+    if tmp.stat().st_size > 900_000:        # o AccountsService recusa arquivos grandes
+        img.save(str(tmp), 'JPEG', 92)
+    os.replace(tmp, face)
+    icone = casa / '.face.icon'
+    if icone.is_symlink() or icone.exists():
+        icone.unlink()
+    icone.symlink_to('.face')
+    ok = accounts(face)
+    if not ok:
+        print(f'{NOME}: a tela de login não foi avisada (AccountsService); a foto vale na sessão', file=sys.stderr)
+    return ok
+
+
+def principal(args):
+    if not args or args[0] in ('-h', '--help', 'ajuda'):
+        print(__doc__.strip())
+        return 0
+    cmd, resto = args[0], args[1:]
+    if cmd == '--version':
+        print(__version__)
+    elif cmd == 'estado':
+        e = estado()
+        if '--json' in resto:
+            pa.saida(e, True)
+        else:
+            pa.saida(e, False)
+            print('avatares=' + ','.join(a['id'] for a in e['avatares']))
+    elif cmd == 'definir':
+        if not resto:
+            raise pa.Erro('definir ARQUIVO [--recorte X,Y,LADO]')
+        rec = None
+        if len(resto) >= 3 and resto[1] == '--recorte':
+            try:
+                rec = tuple(float(v) for v in resto[2].split(','))
+                assert len(rec) == 3
+            except (ValueError, AssertionError):
+                raise pa.Erro('--recorte X,Y,LADO')
+        definir(resto[0], rec)
+    elif cmd == 'avatar':
+        a = next((x for x in avatares() if resto and x['id'] == resto[0]), None)
+        if not a:
+            raise pa.Erro('avatar desconhecido: ' + (resto[0] if resto else '') + ' (veja estado)')
+        definir(a['caminho'])
+    else:
+        raise pa.Erro(f'comando desconhecido: {cmd} (veja --help)')
+    return 0
+
+
+if __name__ == '__main__':
+    pa.principal(principal, NOME)

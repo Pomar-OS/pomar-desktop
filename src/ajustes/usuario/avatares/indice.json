@@ -1,0 +1,101 @@
+{
+ "licenca": "CC0 1.0 (desenhadas por gerar-avatares.py)",
+ "avatares": [
+  {
+   "id": "maca",
+   "nome": "Maçã",
+   "en": "Apple",
+   "arquivo": "maca.png"
+  },
+  {
+   "id": "pera",
+   "nome": "Pera",
+   "en": "Pear",
+   "arquivo": "pera.png"
+  },
+  {
+   "id": "laranja",
+   "nome": "Laranja",
+   "en": "Orange",
+   "arquivo": "laranja.png"
+  },
+  {
+   "id": "cereja",
+   "nome": "Cereja",
+   "en": "Cherry",
+   "arquivo": "cereja.png"
+  },
+  {
+   "id": "uva",
+   "nome": "Uva",
+   "en": "Grapes",
+   "arquivo": "uva.png"
+  },
+  {
+   "id": "folhas",
+   "nome": "Folhas",
+   "en": "Leaves",
+   "arquivo": "folhas.png"
+  },
+  {
+   "id": "flor",
+   "nome": "Margarida",
+   "en": "Daisy",
+   "arquivo": "flor.png"
+  },
+  {
+   "id": "girassol",
+   "nome": "Girassol",
+   "en": "Sunflower",
+   "arquivo": "girassol.png"
+  },
+  {
+   "id": "gato",
+   "nome": "Gato",
+   "en": "Cat",
+   "arquivo": "gato.png"
+  },
+  {
+   "id": "coruja",
+   "nome": "Coruja",
+   "en": "Owl",
+   "arquivo": "coruja.png"
+  },
+  {
+   "id": "raposa",
+   "nome": "Raposa",
+   "en": "Fox",
+   "arquivo": "raposa.png"
+  },
+  {
+   "id": "peixe",
+   "nome": "Peixe",
+   "en": "Fish",
+   "arquivo": "peixe.png"
+  },
+  {
+   "id": "borboleta",
+   "nome": "Borboleta",
+   "en": "Butterfly",
+   "arquivo": "borboleta.png"
+  },
+  {
+   "id": "ondas",
+   "nome": "Ondas",
+   "en": "Waves",
+   "arquivo": "ondas.png"
+  },
+  {
+   "id": "circulos",
+   "nome": "Círculos",
+   "en": "Circles",
+   "arquivo": "circulos.png"
+  },
+  {
+   "id": "pomar",
+   "nome": "Pomar",
+   "en": "Orchard",
+   "arquivo": "pomar.png"
+  }
+ ]
+}

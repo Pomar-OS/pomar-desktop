@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Emoji e Símbolos (⌃⌘Espaço): pede ao residente que abra o popover, ou o Visualizador (--visualizador).
+
+Fica de propósito só com a biblioteca padrão: com o residente no ar, abrir leva poucos milissegundos.
+Sem residente, sobe o app inteiro (emoji_app.py), que também passa a atender os próximos pedidos.
+"""
+import os
+import socket
+import sys
+
+PASTA = os.environ.get('MACBOOK_EMOJI_LIB') or '/usr/local/lib/pomar/emoji'
+
+
+def main():
+    args = sys.argv[1:]
+    if '--residente' not in args and '--version' not in args:
+        cmd = b'visualizador' if '--visualizador' in args else b'popover'
+        sock = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', f'macbook-emoji-{os.getuid()}.sock')
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(0.5)
+                s.connect(sock)
+                s.sendall(cmd)
+            return
+        except OSError:
+            pass
+    app = os.path.join(PASTA, 'emoji_app.py')
+    if not os.path.isfile(app):
+        app = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'emoji_app.py')
+    os.execv(sys.executable, [sys.executable, app] + args)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Cantos Ativos como no macOS (Mesa e Dock ▸ Cantos Ativos…): uma ação para cada canto da tela, com tecla
+modificadora opcional (⌘, ⌥, ⌃, ⇧ segurada ao empurrar o ponteiro no canto).
+
+Uso:
+  macbook-cantos estado [--json]
+  macbook-cantos definir CANTO AÇÃO [--mod cmd,opt,ctrl,shift]   CANTO: TopLeft|TopRight|BottomLeft|BottomRight
+                                        (ou sup-esq, sup-dir, inf-esq, inf-dir); AÇÃO: id de acoes.json ou -
+  macbook-cantos padrao                 só o canto inferior direito: Mesa
+  macbook-cantos aplicar                regrava o KWin a partir de ~/.config/macbook-cantos.json
+  macbook-cantos disparar CANTO         faz a ação do canto (o serviço chama isto)
+  macbook-cantos --servico              serviço D-Bus br.pomar.Cantos (aberto pelo D-Bus na primeira chamada)
+
+Como funciona: sem tecla modificadora, Mesa e Bloquear Tela vão para o [ElectricBorders] do kwinrc, e Mission
+Control e Janelas do Aplicativo para o BorderActivate dos efeitos (o KWin faz sozinho, sem nenhum processo nosso).
+Os demais cantos (apps próprios, ou com tecla) ficam com o script do KWin pomar-cantos: ele registra o canto
+(registerScreenEdge) e chama o serviço, que confere a tecla (XQueryPointer) e roda a ação.
+As ações vêm de acoes.json e de acoes.d/*.json (outros pacotes, ex. Nota Rápida, acrescentam as suas).
+
+Ambiente (testes): MACBOOK_CANTOS_ACOES (pasta com acoes.json e acoes.d), MACBOOK_CANTOS_MASCARA (máscara de
+teclas falsa do X11).
+"""
+import ctypes
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+try:
+    import pomar_ajustes as pa
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import pomar_ajustes as pa
+
+__version__ = '1.0.0'
+NOME = 'macbook-cantos'
+SERVICO = 'br.pomar.Cantos'
+SCRIPT = 'pomar-cantos'
+# Os cantos, na ordem da tela de Ajustes, com o número da borda no KWin (ElectricBorder)
+CANTOS = {'TopLeft': 7, 'TopRight': 1, 'BottomLeft': 5, 'BottomRight': 3}
+APELIDOS = {'sup-esq': 'TopLeft', 'sup-dir': 'TopRight', 'inf-esq': 'BottomLeft', 'inf-dir': 'BottomRight',
+            'superior-esquerdo': 'TopLeft', 'superior-direito': 'TopRight', 'inferior-esquerdo': 'BottomLeft',
+            'inferior-direito': 'BottomRight'}
+# Teclas: símbolo e máscara do X11. Com o keyd, ⌘ chega como Control (ver keyd.conf); ⌃ fica com a Super.
+MODS = {'ctrl': ('⌃', 64), 'opt': ('⌥', 8), 'shift': ('⇧', 1), 'cmd': ('⌘', 4)}
+PADRAO = {'TopLeft': {'acao': '-', 'mod': []}, 'TopRight': {'acao': '-', 'mod': []},
+          'BottomLeft': {'acao': '-', 'mod': []}, 'BottomRight': {'acao': 'mesa', 'mod': []}}
+NADA = {'id': '-', 'nome': '–', 'en': '–'}
+
+
+def dir_acoes():
+    d = os.environ.get('MACBOOK_CANTOS_ACOES')
+    if d:
+        return Path(d)
+    for p in (Path('/usr/local/share/pomar/cantos'), Path(__file__).resolve().parent):
+        if (p / 'acoes.json').is_file():
+            return p
+    return Path(__file__).resolve().parent
+
+
+def acoes(todas=False):
+    """As ações disponíveis, na ordem do menu (as de acoes.d entram depois da indicada em "depois")."""
+    d = dir_acoes()
+    lista = list((pa.ler_json(d / 'acoes.json', {}) or {}).get('acoes', []))
+    for arq in sorted((d / 'acoes.d').glob('*.json')) if (d / 'acoes.d').is_dir() else []:
+        for a in (pa.ler_json(arq, {}) or {}).get('acoes', []):
+            if not isinstance(a, dict) or not a.get('id') or any(x['id'] == a['id'] for x in lista):
+                continue
+            ids = [x['id'] for x in lista]
+            i = ids.index(a['depois']) + 1 if a.get('depois') in ids else len(lista)
+            lista.insert(i, a)
+    r = []
+    for a in lista:
+        if not isinstance(a, dict) or not a.get('id') or a['id'] == '-':
+            continue
+        if not todas and a.get('requer') and not shutil.which(a['requer']):
+            continue
+        r.append(dict(a, nome=pa.texto_marca(a.get('nome', a['id']))))
+    return r
+
+
+def acao(i, todas=True):
+    return next((a for a in acoes(todas) if a['id'] == i), None)
+
+
+def canto(nome):
+    n = APELIDOS.get(nome, nome)
+    if n not in CANTOS:
+        raise pa.Erro(f'canto desconhecido: {nome} (TopLeft, TopRight, BottomLeft, BottomRight)')
+    return n
+
+
+def mods(txt):
+    if isinstance(txt, list):
+        m = txt
+    else:
+        m = [x for x in str(txt or '').replace('+', ',').split(',') if x.strip()]
+    m = [x.strip().lower() for x in m]
+    ruins = [x for x in m if x not in MODS]
+    if ruins:
+        raise pa.Erro(f'tecla desconhecida: {", ".join(ruins)} (cmd, opt, ctrl, shift)')
+    return [k for k in MODS if k in m]          # ordem do macOS: ⌃⌥⇧⌘
+
+
+def rotulo(c):
+    a = acao(c['acao']) if c['acao'] != '-' else NADA
+    nome = a['nome'] if a else c['acao']
+    s = ''.join(MODS[m][0] for m in c['mod'])
+    return f'{s} {nome}' if s and c['acao'] != '-' else nome
+
+
+# ---------------------------------------------------------------- configuração
+def arq_config():
+    return pa.dir_config() / 'macbook-cantos.json'
+
+
+def do_kwin():
+    """Primeira vez (sem o nosso JSON): o que o KWin já faz em cada canto."""
+    r = {k: {'acao': '-', 'mod': []} for k in CANTOS}
+    lidos = {k: pa.kler('kwinrc', 'ElectricBorders', k, '') for k in CANTOS}
+    if not any(lidos.values()):             # kwinrc sem nenhum canto: o padrão do projeto
+        return {k: dict(v, mod=[]) for k, v in PADRAO.items()}
+    for k, n in CANTOS.items():
+        v = lidos[k]
+        if v == 'ShowDesktop':
+            r[k]['acao'] = 'mesa'
+        elif v == 'LockScreen':
+            r[k]['acao'] = 'bloquear'
+    for a in acoes(True):
+        nat = a.get('nativo') or {}
+        if nat.get('efeito'):
+            lista = pa.kler('kwinrc', nat['efeito'], nat['chave'], '')
+            for x in lista.split(','):
+                for k, n in CANTOS.items():
+                    if x.strip() == str(n) and r[k]['acao'] == '-':
+                        r[k]['acao'] = a['id']
+    return r
+
+
+def ler_config():
+    d = pa.ler_json(arq_config(), None)
+    if not isinstance(d, dict):
+        return do_kwin()
+    r = {}
+    for k in CANTOS:
+        c = d.get(k) if isinstance(d.get(k), dict) else {}
+        try:
+            m = mods(c.get('mod', []))
+        except pa.Erro:
+            m = []
+        r[k] = {'acao': str(c.get('acao', '-')) or '-', 'mod': m}
+    return r
+
+
+def gravar_config(cfg):
+    pa.gravar_json(arq_config(), cfg)
+
+
+# ---------------------------------------------------------------- KWin
+def aplicar(cfg=None):
+    cfg = cfg or ler_config()
+    efeitos = {}                    # (grupo, chave) -> [bordas]
+    for a in acoes(True):
+        nat = a.get('nativo') or {}
+        if nat.get('efeito'):
+            efeitos.setdefault((nat['efeito'], nat['chave']), [])
+    pelo_script = []
+    for k, n in CANTOS.items():
+        c = cfg[k]
+        a = acao(c['acao']) if c['acao'] != '-' else None
+        nat = (a or {}).get('nativo') or {}
+        borda = 'None'
+        if a and not c['mod'] and nat.get('borda'):
+            borda = nat['borda']
+        elif a and not c['mod'] and nat.get('efeito'):
+            efeitos[(nat['efeito'], nat['chave'])].append(n)
+        elif a:
+            pelo_script.append(k)
+        pa.kgravar('kwinrc', 'ElectricBorders', k, borda, avisar=False)
+    for (grupo, chave), bordas in efeitos.items():
+        # mantém as bordas que não são cantos (alguém pode ter posto o efeito numa borda lateral)
+        atuais = [x.strip() for x in pa.kler('kwinrc', grupo, chave, '').split(',') if x.strip().isdigit()]
+        outras = [int(x) for x in atuais if int(x) not in CANTOS.values() and int(x) not in (8, 9)]
+        lista = sorted(set(outras + bordas))
+        pa.kgravar('kwinrc', grupo, chave, ','.join(map(str, lista)) if lista else '9', avisar=False)
+    pa.kgravar('kwinrc', 'Script-' + SCRIPT, 'Cantos', ','.join(pelo_script), avisar=False)
+    pa.kgravar('kwinrc', 'Plugins', SCRIPT + 'Enabled', bool(pelo_script), avisar=False)
+    # Aplica na hora: o KWin relê bordas e efeitos; o script é recarregado com a lista nova
+    pa.qdbus('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', SCRIPT)
+    pa.kwin_reconfigurar()
+    if pelo_script:
+        pa.qdbus('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.start')
+    return pelo_script
+
+
+def estado():
+    cfg = ler_config()
+    lista = [{'id': a['id'], 'nome': a['nome']} for a in acoes()] + [{'id': '-', 'nome': NADA['nome']}]
+    cantos = {}
+    for k in CANTOS:
+        c = cfg[k]
+        cantos[k] = {'acao': c['acao'], 'mod': c['mod'], 'rotulo': rotulo(c),
+                     'disponivel': c['acao'] == '-' or any(a['id'] == c['acao'] for a in lista)}
+    return {'cantos': cantos, 'acoes': lista, 'fundo': pa.fundo_atual(),
+            'teclas': [{'id': k, 'simbolo': v[0]} for k, v in MODS.items()]}
+
+
+# ---------------------------------------------------------------- disparar
+_x11 = {}
+
+
+def mascara():
+    """Teclas modificadoras seguradas agora (máscara do X11), ou None se não der para saber."""
+    f = os.environ.get('MACBOOK_CANTOS_MASCARA')
+    if f is not None:
+        return int(f)
+    try:
+        if 'x' not in _x11:
+            x = ctypes.cdll.LoadLibrary('libX11.so.6')
+            x.XOpenDisplay.restype = ctypes.c_void_p
+            x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x.XDefaultRootWindow.restype = ctypes.c_ulong
+            x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+            x.XQueryPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.POINTER(ctypes.c_ulong)] * 2 \
+                + [ctypes.POINTER(ctypes.c_int)] * 4 + [ctypes.POINTER(ctypes.c_uint)]
+            d = x.XOpenDisplay(None)
+            if not d:
+                return None
+            _x11.update(x=x, d=d, raiz=x.XDefaultRootWindow(d))
+        x, d = _x11['x'], _x11['d']
+        r, f_ = ctypes.c_ulong(), ctypes.c_ulong()
+        i = [ctypes.c_int() for _ in range(4)]
+        m = ctypes.c_uint()
+        x.XQueryPointer(d, _x11['raiz'], ctypes.byref(r), ctypes.byref(f_), *[ctypes.byref(v) for v in i],
+                        ctypes.byref(m))
+        return m.value
+    except (OSError, AttributeError):
+        return None
+
+
+def disparar(nome):
+    """Faz a ação do canto, se a tecla pedida estiver segurada. Devolve o que fez (para o log e os testes)."""
+    c = ler_config()[canto(nome)]
+    if c['acao'] == '-':
+        return 'nada'
+    a = acao(c['acao'], todas=False)
+    if not a or not a.get('comando'):
+        return 'indisponivel'
+    if c['mod']:
+        m = mascara()
+        quer = 0
+        for k in c['mod']:
+            quer |= MODS[k][1]
+        todas = 1 | 4 | 8 | 64
+        if m is None or (m & todas) != quer:
+            return 'sem-tecla'
+    pa.soltar(a['comando'])
+    return a['id']
+
+
+def servico():
+    import dbus
+    import dbus.service
+    from dbus.mainloop.glib import DBusGMainLoop
+    from gi.repository import GLib
+
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    nome = dbus.service.BusName(SERVICO, bus, do_not_queue=True)
+    ultimo = {}
+
+    class Servico(dbus.service.Object):
+        @dbus.service.method(SERVICO, in_signature='s', out_signature='s')
+        def Disparar(self, c):
+            agora = time.monotonic()
+            if agora - ultimo.get(c, 0) < 0.8:      # o KWin pode avisar duas vezes no mesmo empurrão
+                return 'repetido'
+            ultimo[c] = agora
+            try:
+                return disparar(c)
+            except Exception as e:                    # nunca derrubar o serviço por um canto
+                return f'erro: {e}'
+
+        @dbus.service.method(SERVICO, in_signature='', out_signature='s')
+        def Ping(self):
+            return 'ok'
+
+    Servico(bus, '/Cantos')
+    nome  # mantém o nome registrado
+    GLib.MainLoop().run()
+
+
+def principal(args):
+    if not args or args[0] in ('-h', '--help', 'ajuda'):
+        print(__doc__.strip())
+        return 0
+    cmd, resto = args[0], args[1:]
+    if cmd == '--version':
+        print(__version__)
+    elif cmd == '--servico':
+        servico()
+    elif cmd == 'estado':
+        e = estado()
+        if '--json' in resto:
+            pa.saida(e, True)
+        else:
+            for k, c in e['cantos'].items():
+                print(f'{k}={c["acao"]}' + (f'+{"+".join(c["mod"])}' if c['mod'] else ''))
+    elif cmd == 'definir':
+        if len(resto) < 2:
+            raise pa.Erro('definir CANTO AÇÃO [--mod cmd,opt,ctrl,shift]')
+        k, a = canto(resto[0]), resto[1]
+        m = []
+        if len(resto) >= 4 and resto[2] == '--mod':
+            m = mods(resto[3])
+        elif len(resto) > 2:
+            raise pa.Erro(f'opção desconhecida: {resto[2]}')
+        if a != '-' and not acao(a):
+            raise pa.Erro(f'ação desconhecida: {a}')
+        cfg = ler_config()
+        cfg[k] = {'acao': a, 'mod': m if a != '-' else []}
+        gravar_config(cfg)
+        aplicar(cfg)
+    elif cmd == 'padrao':
+        cfg = {k: dict(v, mod=[]) for k, v in PADRAO.items()}
+        gravar_config(cfg)
+        aplicar(cfg)
+    elif cmd == 'aplicar':
+        aplicar()
+    elif cmd == 'disparar':
+        if not resto:
+            raise pa.Erro('disparar CANTO')
+        print(disparar(resto[0]))
+    else:
+        raise pa.Erro(f'comando desconhecido: {cmd} (veja --help)')
+    return 0
+
+
+if __name__ == '__main__':
+    pa.principal(principal, NOME)

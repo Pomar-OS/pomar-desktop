@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Aparência no estilo macOS, aplicada por inteiro e sempre coerente.
-# Uso: macbook-aparencia claro | escuro | alternar | estado | efeitos leve|medio|completo | restaurar
+# Uso: macbook-aparencia claro | escuro | alternar | estado | efeitos leve|medio|completo | restaurar | estilo ARGS (ver macbook-estilo)
 # Troca TUDO junto: Plasma, cores, Kvantum, ícones, cursor, decoração das janelas, GTK, dock e fundo.
 # Nunca use "Tema global" do KDE para isso: ele troca só parte e mistura os modos.
 set -uo pipefail
@@ -26,7 +26,7 @@ estado(){ cat "$EST" 2>/dev/null || echo claro; }
 
 # Uma troca por vez, até o fim: cliques repetidos esperam a anterior (senão os modos se misturam).
 # O módulo "Aparência" acompanha pelo arquivo OCUP e não pode matar a troca no meio.
-case "${1:-}" in claro|escuro|alternar|efeitos|fundo|fundo-padrao|restaurar)
+case "${1:-}" in claro|escuro|alternar|efeitos|fundo|fundo-padrao|restaurar|estilo)
   R=${XDG_RUNTIME_DIR:-/tmp}; OCUP=$R/macbook-aparencia.ocupado
   exec 9>"$R/macbook-aparencia.lock"; flock 9
   touch "$OCUP"; trap 'rm -f "$OCUP"' EXIT; trap '' HUP TERM INT;;
@@ -68,14 +68,23 @@ aplicar(){
   gsettings set org.gnome.desktop.interface color-scheme "$([ $modo = escuro ] && echo prefer-dark || echo prefer-light)" 2>/dev/null
   # Dock e fundo
   gsettings set net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ theme "MacTahoe-$V" 2>/dev/null
-  local fundo=/usr/share/wallpapers/MacTahoe-$V/contents/images/3840x2160.jpeg
-  [ ! -f "$HOME/.config/macbook-fundo" ] || fundo=$(cat "$HOME/.config/macbook-fundo")
-  [ -f "$fundo" ] && plasma-apply-wallpaperimage "$fundo" >/dev/null 2>&1
-  # A tela de bloqueio tem fundo próprio: acompanha o da mesa
-  [ -f "$fundo" ] && kwriteconfig5 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image \
-    --group General --key Image "file://$fundo"
   echo "$modo" > "$EST"
+  # Fundo: o macbook-fundo respeita a escolha do Plano de Fundo (Automático troca a variante clara/escura com o
+  # modo; imagem, cor e pasta fixas ficam como estão) e leva junto a tela de bloqueio. Sem ele, o MacTahoe do modo.
+  if command -v macbook-fundo >/dev/null 2>&1; then
+    macbook-fundo atualizar --motivo aparencia --modo "$modo" >/dev/null 2>&1 || true
+  else
+    local fundo=/usr/share/wallpapers/MacTahoe-$V/contents/images/3840x2160.jpeg
+    [ ! -f "$HOME/.config/macbook-fundo" ] || fundo=$(cat "$HOME/.config/macbook-fundo")
+    [ -f "$fundo" ] && plasma-apply-wallpaperimage "$fundo" >/dev/null 2>&1
+    [ -f "$fundo" ] && kwriteconfig5 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image \
+      --group General --key Image "file://$fundo"
+  fi
+  # Estilo dos ícones (Escuro/Transparente/Tingido, cor das pastas) e Reduzir transparência: refeitos para o modo
+  # novo (o tema derivado herda o MacTahoe claro/escuro; a Dock opaca e o Kvantum também têm as duas variantes)
+  if command -v macbook-estilo >/dev/null 2>&1; then macbook-estilo atualizar --sem-dock >/dev/null 2>&1 || true; fi
   # Recarrega o que está aberto
+  [ -x /usr/local/bin/macbook-terminal-tema ] && /usr/local/bin/macbook-terminal-tema "$modo" >/dev/null 2>&1
   qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1
   qdbus org.kde.KGlobalSettings /KGlobalSettings notifyChange 0 0 >/dev/null 2>&1   # paleta
   qdbus org.kde.KGlobalSettings /KGlobalSettings notifyChange 2 0 >/dev/null 2>&1   # estilo
@@ -87,15 +96,20 @@ case "${1:-}" in
   claro|escuro) aplicar "$1";;
   alternar) [ "$(estado)" = claro ] && aplicar escuro || aplicar claro;;
   estado) estado;;
+  estilo) shift; command -v macbook-estilo >/dev/null 2>&1 || { echo "macbook-estilo não instalado" >&2; exit 1; }
+          macbook-estilo "$@";;
   efeitos) "$HOME/.local/bin/macbook-visual" "${2:?leve|medio|completo}" && echo "$2" > "$HOME/.config/macbook-efeitos";;
   fundo) [ -f "${2:-}" ] || { echo "arquivo não encontrado" >&2; exit 1; }
+         if command -v macbook-fundo >/dev/null 2>&1; then macbook-fundo aplicar "$2"; exit; fi
          echo "$2" > "$HOME/.config/macbook-fundo"; plasma-apply-wallpaperimage "$2"
          kwriteconfig5 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "file://$2";;
-  fundo-padrao) rm -f "$HOME/.config/macbook-fundo"; aplicar "$(estado)";;
+  fundo-padrao) rm -f "$HOME/.config/macbook-fundo"
+                if command -v macbook-fundo >/dev/null 2>&1; then macbook-fundo padrao; else aplicar "$(estado)"; fi;;
   restaurar)
     # Volta barra superior, dock e tema ao padrão do projeto (os arquivos pessoais não são tocados).
     rm -f "$HOME/.config/macbook-fundo" "$HOME/.local/state/macbook-layout-ok"
+    ! command -v macbook-fundo >/dev/null 2>&1 || macbook-fundo padrao >/dev/null 2>&1 || true
     aplicar "$(estado)"
     /usr/local/bin/macbook-layout && touch "$HOME/.local/state/macbook-layout-ok";;
-  *) echo "Uso: macbook-aparencia claro|escuro|alternar|estado|efeitos NÍVEL|fundo ARQUIVO|fundo-padrao|restaurar" >&2; exit 1;;
+  *) echo "Uso: macbook-aparencia claro|escuro|alternar|estado|efeitos NÍVEL|fundo ARQUIVO|fundo-padrao|restaurar|estilo ARGS (ver macbook-estilo)" >&2; exit 1;;
 esac

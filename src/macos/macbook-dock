@@ -2,6 +2,7 @@
 # Ajustes da dock (plank) e do efeito de minimizar, como em "Mesa e Dock" do macOS.
 # Uso: macbook-dock estado | tamanho 32..96 | ampliacao sim|nao | ampliacao-nivel 110..200
 #      | posicao bottom|left|right | ocultar sim|nao | efeito genio|escala | padrao
+#      | janelas-arrastar|janelas-barra|janelas-margens|janelas-menu-verde sim|nao | janelas-duplo-clique preencher|minimizar|nada
 set -uo pipefail
 export PATH=$PATH:/usr/lib/qt5/bin
 D=net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/
@@ -21,13 +22,22 @@ case "${1:-estado}" in
     e=escala; [ "$(kreadconfig5 --file kwinrc --group Plugins --key magiclampEnabled)" = true ] && e=genio
     echo "tamanho=$(g icon-size)"; echo "ampliacao=$(g zoom-enabled)"; echo "ampliacao-nivel=$(g zoom-percent)"
     echo "posicao=$(g position)"; [ "$(g hide-mode)" = auto ] && echo ocultar=true || echo ocultar=false
-    echo "efeito=$e";;
+    echo "efeito=$e"
+    [ -x /usr/local/bin/macbook-widgets-mesa ] && /usr/local/bin/macbook-widgets-mesa --estado | sed 's/^/widgets-/'
+    [ -x /usr/local/bin/macbook-palco ] && /usr/local/bin/macbook-palco estado | sed 's/^/palco-/'
+    [ -x /usr/local/bin/macbook-janelas ] && /usr/local/bin/macbook-janelas estado | sed 's/^/janelas-/';;
   tamanho) num "${2:-}" 32 96; s icon-size "$2";;
   ampliacao) s zoom-enabled "$([ "${2:-}" = sim ] && echo true || echo false)";;
   ampliacao-nivel) num "${2:-}" 110 200; s zoom-percent "$2";;
   posicao) case "${2:-}" in bottom|left|right) s position "$2";; *) exit 2;; esac;;
   ocultar) s hide-mode "$([ "${2:-}" = sim ] && echo auto || echo none)";;
   efeito) case "${2:-}" in genio) efeito magiclamp kwin4_effect_squash;; escala) efeito kwin4_effect_squash magiclamp;; *) exit 2;; esac;;
+  janelas-*) [ -x /usr/local/bin/macbook-janelas ] || exit 2
+    exec /usr/local/bin/macbook-janelas "${1#janelas-}" "${2:-}";;
+  widgets-*) [ -x /usr/local/bin/macbook-widgets-mesa ] || exit 2
+    exec /usr/local/bin/macbook-widgets-mesa --definir "${1#widgets-}" "${2:-}";;
+  palco-*) [ -x /usr/local/bin/macbook-palco ] || exit 2
+    exec /usr/local/bin/macbook-palco definir "${1#palco-}" "${2:-}";;
   padrao)  # tamanho, ampliação, posição e os atalhos originais
     s icon-size 48; s zoom-enabled true; s zoom-percent 150; s position bottom; s hide-mode none; efeito magiclamp kwin4_effect_squash
     MACBOOK_DOCK_PADRAO=1 /usr/local/bin/macbook-layout >/dev/null;;

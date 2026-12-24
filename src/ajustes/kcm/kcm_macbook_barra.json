@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Description": "Itens da barra de menus, relógio e ocultar a barra",
+        "Icon": "preferences-desktop-panel",
+        "Id": "kcm_macbook_barra",
+        "Name": "Barra de Menus"
+    },
+    "X-KDE-Keywords": "barra de menus,menu bar,relógio,hora,data,bateria,porcentagem,wi-fi,bluetooth,som,ocultar barra,central de controle,farol,spotlight,teclado",
+    "X-KDE-System-Settings-Parent-Category": "appearance",
+    "X-KDE-Weight": 5
+}

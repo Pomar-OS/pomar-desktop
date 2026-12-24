@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Pomar OS"
+            }
+        ],
+        "Description": "Palco (Stage Manager do macOS): o app ativo no centro e os recentes numa faixa à esquerda",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system-windows",
+        "Id": "pomar-palco",
+        "License": "GPL",
+        "Name": "Palco",
+        "Version": "1.0"
+    },
+    "X-KDE-ConfigModule": "",
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

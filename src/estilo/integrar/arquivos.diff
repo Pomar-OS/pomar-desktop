@@ -1,0 +1,16 @@
+--- a/scripts/remote/arquivos/finder/arquivos.py	2026-12-24 11:02:02.494771848 -0300
++++ b/scripts/remote/arquivos/finder/arquivos.py
+@@ -1930,7 +1930,12 @@
+ 
+     def _lateral(self):
+         self.lateral = QListWidget()
+-        self.lateral.setIconSize(QSize(18, 18))
++        try:                             # Aparência ▸ Tamanho dos ícones na barra lateral (arquivos/estilo)
++            from pomar_estilo import tamanho_barra_lateral
++            lado = tamanho_barra_lateral()
++        except ImportError:
++            lado = 18
++        self.lateral.setIconSize(QSize(lado, lado))
+         self.lateral.setMinimumWidth(150)
+         self.lateral.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+         self.lateral.setTextElideMode(Qt.ElideRight)

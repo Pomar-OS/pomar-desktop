@@ -84,4 +84,6 @@ itens=$(cd ~/.config/plank/dock1/launchers && ls | sed "s/.*/'&'/" | paste -sd,)
 gsettings set $D dock-items "[$itens]"
 [ -z "$rodando" ] || na_sessao plank
 gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:'
+# Barra de Menus (ajustes/): os itens e o relógio escolhidos nos Ajustes voltam depois de remontar a barra
+[ -x /usr/local/bin/macbook-barra ] && [ -f "$HOME/.config/macbook-barra.json" ] && macbook-barra aplicar >/dev/null 2>&1
 case "$R" in *pronto*) exit 0;; *) echo "Falha no layout: $R" >&2; exit 1;; esac

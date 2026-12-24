@@ -5,7 +5,7 @@
         "Id": "kcm_macbook_dock",
         "Name": "Mesa e Dock"
     },
-    "X-KDE-Keywords": "dock,plank,tamanho,ampliação,zoom,posição,ocultar,minimizar,gênio,escala,mesa",
+    "X-KDE-Keywords": "dock,plank,tamanho,ampliação,zoom,posição,ocultar,minimizar,gênio,escala,mesa,janelas,encaixar,lado a lado,margens,barra de título",
     "X-KDE-System-Settings-Parent-Category": "appearance",
-    "X-KDE-Weight": 2
+    "X-KDE-Weight": 3
 }

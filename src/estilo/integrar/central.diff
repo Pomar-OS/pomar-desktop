@@ -1,0 +1,21 @@
+--- a/scripts/remote/arquivos/central/central.py	2026-12-24 10:24:52.710893156 -0300
++++ b/scripts/remote/arquivos/central/central.py
+@@ -246,7 +246,18 @@
+         return QApplication.palette().color(QPalette.Window).lightness() < 128
+ 
+ 
++try:                                     # Aparência ▸ Reduzir transparência (arquivos/estilo)
++    import pomar_estilo
++except ImportError:
++    pomar_estilo = None
++
++
+ def cores():
++    c = _cores_tema()
++    return pomar_estilo.opacas(c) if pomar_estilo else c
++
++
++def _cores_tema():
+     if tema_escuro():
+         return {'fundo': QColor(36, 36, 38, 215), 'modulo': QColor(255, 255, 255, 26), 'texto': QColor(255, 255, 255),
+                 'sub': QColor(255, 255, 255, 150), 'circulo': QColor(255, 255, 255, 40),

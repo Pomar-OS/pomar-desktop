@@ -14,7 +14,11 @@ Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jei
 - Barra enxuta: cofre (opcional), Wi-Fi, Farol, Central de Controle e relógio, sem a setinha
 - Sobre Este Pomar com o modelo, processador, gráficos, memória e disco de verdade
 - Forçar Encerrar (⌥⌘Esc)
-- Ajustes ▸ Aparência (claro, escuro, automático, cor de destaque) e Ajustes ▸ Mesa e Dock
+- Ajustes ▸ Aparência: claro, escuro, ícones e widgets Padrão, Escuro, Transparente ou Tingido, cor das pastas, tamanho dos ícones da barra lateral e Reduzir transparência
+- Palco (Stage Manager): o app ativo no centro e os recentes em miniaturas vivas à esquerda; liga na Central de Controle, opções em Ajustes ▸ Mesa e Dock
+- Janelas lado a lado como no Sequoia: arrastar até a borda, o menu do botão verde e os atalhos ⌃⌥ setas
+- Cantos Ativos, Night Shift, Barra de Menus (relógio e itens) e Foto do Usuário nos Ajustes
+- Emoji e Símbolos (⌃⌘Espaço) com busca em português e o Visualizador de Caracteres
 - Botão direito como no macOS na mesa, na barra, na Dock, nos apps e nos campos de texto
 
 ## Atalhos
@@ -23,6 +27,9 @@ Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jei
 |---|---|
 | ⌥⌘Esc | Forçar Encerrar |
 | ⌃⌘Q | bloquear a tela |
+| ⌃⌘Espaço | Emoji e Símbolos |
+| ⌃⌥ ← / → | janela à esquerda / à direita |
+| ⌃⌥F | janela em tela cheia (preencher) |
 
 ## Usar
 

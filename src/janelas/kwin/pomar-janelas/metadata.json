@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Pomar OS"
+            }
+        ],
+        "Description": "Janelas lado a lado como no macOS: menu do botão verde, atalhos ⌃⌥ e margens",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system-windows-actions",
+        "Id": "pomar-janelas",
+        "License": "GPL",
+        "Name": "Janelas Lado a Lado",
+        "Version": "1.0"
+    },
+    "X-KDE-ConfigModule": "",
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

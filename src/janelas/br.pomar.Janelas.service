@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=br.pomar.Janelas
+Exec=/usr/local/bin/macbook-janelas --servico

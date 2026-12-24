@@ -15,3 +15,8 @@ kpackage_install_package(package kcm_macbook_aparencia kcms)
 kcoreaddons_add_plugin(kcm_macbook_dock SOURCES dock.cpp INSTALL_NAMESPACE "plasma/kcms/systemsettings")
 target_link_libraries(kcm_macbook_dock Qt5::Core Qt5::Quick KF5::QuickAddons KF5::CoreAddons)
 kpackage_install_package(package-dock kcm_macbook_dock kcms)
+
+# "Plano de Fundo"
+kcoreaddons_add_plugin(kcm_macbook_fundo SOURCES fundo.cpp INSTALL_NAMESPACE "plasma/kcms/systemsettings")
+target_link_libraries(kcm_macbook_fundo Qt5::Core Qt5::Quick KF5::QuickAddons KF5::CoreAddons)
+kpackage_install_package(package-fundo kcm_macbook_fundo kcms)

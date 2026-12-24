@@ -203,6 +203,52 @@ PACOTES = [
 ]
 
 
+# Trechos de outros recursos do projeto (ex.: pilhas na Mesa): cada .py em MACBOOK_QML_EXTRAS define
+# TROCAS = {pacote: {arquivo: [(antes, depois)]}} (antes=None cria o arquivo). Aplicados depois dos daqui;
+# se um trecho de um extra não casar, só aquele extra fica de fora.
+EXTRAS = os.environ.get('MACBOOK_QML_EXTRAS', '/usr/local/share/pomar/qml-extras')
+
+
+def extras(nome):
+    r = []
+    for arq in sorted(os.listdir(EXTRAS)) if os.path.isdir(EXTRAS) else []:
+        if not arq.endswith('.py'):
+            continue
+        try:
+            g = {'__file__': os.path.join(EXTRAS, arq)}
+            with open(g['__file__'], encoding='utf-8') as f:
+                exec(compile(f.read(), g['__file__'], 'exec'), g)
+            if nome in g.get('TROCAS', {}):
+                r.append((arq, g['TROCAS'][nome]))
+        except Exception as e:      # um extra quebrado não derruba o menu do Mac
+            print(f'macbook-menus-plasma: extra {arq}: {e}', file=sys.stderr)
+    return r
+
+
+def trocar(novo, trocas):
+    """Aplica as trocas na cópia; False (sem mudar nada) se algum trecho não casar."""
+    textos = {}
+    for arq, lista in trocas.items():
+        c = os.path.join(novo, arq)
+        try:
+            with open(c, encoding='utf-8') as f:
+                t = f.read()
+        except OSError:
+            t = None
+        for antes, depois in lista:
+            if antes is None:
+                t = depois
+                continue
+            if t is None or t.count(antes) != 1:
+                return False
+            t = t.replace(antes, depois)
+        textos[c] = t
+    for c, t in textos.items():
+        with open(c, 'w', encoding='utf-8') as f:
+            f.write(t)
+    return True
+
+
 def iguais(a, b):
     c = filecmp.dircmp(a, b)
     if c.left_only or c.right_only or c.diff_files or c.funny_files:
@@ -220,23 +266,15 @@ def ajustar(nome, trocas):
         return 2
     os.makedirs(DEST, exist_ok=True)
     shutil.copytree(o, novo, symlinks=True)
-    for arq, lista in trocas.items():
-        c = os.path.join(novo, arq)
-        try:
-            with open(c, encoding='utf-8') as f:
-                t = f.read()
-        except OSError:
-            t = None
-        for antes, depois in lista:
-            if t is None or t.count(antes) != 1:
-                shutil.rmtree(novo, ignore_errors=True)
-                mudou = os.path.isdir(d)
-                shutil.rmtree(d, ignore_errors=True)
-                print(f'macbook-menus-plasma: trecho mudou em {nome}/{arq}; ficou o original', file=sys.stderr)
-                return 2 if mudou else 0
-            t = t.replace(antes, depois)
-        with open(c, 'w', encoding='utf-8') as f:
-            f.write(t)
+    if not trocar(novo, trocas):
+        shutil.rmtree(novo, ignore_errors=True)
+        mudou = os.path.isdir(d)
+        shutil.rmtree(d, ignore_errors=True)
+        print(f'macbook-menus-plasma: trecho mudou em {nome}; ficou o original', file=sys.stderr)
+        return 2 if mudou else 0
+    for arq, extra in extras(nome):
+        if not trocar(novo, extra):
+            print(f'macbook-menus-plasma: trecho mudou em {nome} ({arq}); esse extra ficou de fora', file=sys.stderr)
     if os.path.isdir(d) and iguais(d, novo):
         shutil.rmtree(novo)
         return 0

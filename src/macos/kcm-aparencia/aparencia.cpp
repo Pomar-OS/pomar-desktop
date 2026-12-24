@@ -43,6 +43,11 @@ public:
         m_espera = 0;
         m_timer.start();
     }
+    // Abre outro módulo das Configurações (o "Plano de Fundo")
+    Q_INVOKABLE void abrirModulo(const QString &modulo)
+    {
+        QProcess::startDetached(QStringLiteral("systemsettings"), {modulo});
+    }
 Q_SIGNALS:
     void estadoMudou();
     void ocupadoMudou();

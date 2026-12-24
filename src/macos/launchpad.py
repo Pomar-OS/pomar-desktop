@@ -33,6 +33,12 @@ from PyQt5.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QPainter, QPa
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication, QLineEdit, QMessageBox, QWidget
 
+try:                                     # Aparência ▸ Reduzir transparência (arquivos/estilo)
+    from pomar_estilo import transparencia_reduzida
+except ImportError:
+    def transparencia_reduzida():
+        return False
+
 COLS, LINHAS, ICONE = 7, 5, 72
 PCOLS, PLINHAS = 5, 3          # grade dentro de uma pasta aberta
 POR_PAGINA = COLS * LINHAS
@@ -54,8 +60,8 @@ OCULTOS = {'macbook-launchpad.desktop', 'macbook-sobre.desktop', 'macbook-forcar
 # Primeira página, como a do Mac (os que existirem); o resto vem depois, e utilitários vão para "Outros"
 PRIMEIRA = ['arquivos.desktop', 'macbook-loja.desktop', 'google-chrome.desktop', 'firefox.desktop',
             'firefox_firefox.desktop', 'youtube.desktop', 'macbook-musica.desktop', 'macbook-previa.desktop', 'macbook-fotos.desktop',
-            'macbook-photobooth.desktop', 'vlc.desktop', 'org.kde.okular.desktop', 'libreoffice-writer.desktop',
-            'libreoffice-calc.desktop', 'libreoffice-impress.desktop', 'org.kde.kate.desktop', 'org.kde.kcalc.desktop',
+            'macbook-photobooth.desktop', 'vlc.desktop', 'libreoffice-writer.desktop',
+            'libreoffice-calc.desktop', 'libreoffice-impress.desktop', 'macbook-editor.desktop', 'macbook-calculadora.desktop', 'macbook-notas.desktop', 'macbook-lembretes.desktop', 'macbook-calendario.desktop', 'macbook-relogio.desktop', 'macbook-tempo.desktop',
             'bitwarden.desktop', 'org.kde.konsole.desktop', 'systemsettings.desktop']
 CATS_OUTROS = {'System', 'Settings', 'Utility', 'Monitor', 'Archiving', 'Compression', 'PackageManager'}
 NOMES_PASTA = [({'Game'}, 'Jogos'), ({'Office', 'WordProcessor', 'Spreadsheet', 'Presentation'}, 'Produtividade'),
@@ -177,7 +183,7 @@ def organizacao_padrao(apps):
 
 
 # apps nossos que substituem outros: entram no lugar do antigo, sem ponto azul
-SUBSTITUTOS = {'org.kde.elisa.desktop': 'macbook-musica.desktop', 'org.kde.discover.desktop': 'macbook-loja.desktop',
+SUBSTITUTOS = {'org.kde.okular.desktop': 'macbook-previa.desktop', 'org.kde.elisa.desktop': 'macbook-musica.desktop', 'org.kde.discover.desktop': 'macbook-loja.desktop',
                'org.kde.kamoso.desktop': 'macbook-photobooth.desktop',
                'org.kde.gwenview.desktop': 'macbook-previa.desktop'}
 
@@ -604,7 +610,9 @@ class Launchpad(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        if self.fundo:
+        if transparencia_reduzida():     # sem vidro: fundo liso, como o Launchpad com Reduzir transparência
+            p.fillRect(self.rect(), QColor(38, 38, 42))
+        elif self.fundo:
             p.drawPixmap(self.rect(), self.fundo)
         p.fillRect(self.rect(), QColor(0, 0, 0, 135))
         if self.zoom != 1.0:
@@ -665,7 +673,9 @@ class Launchpad(QWidget):
         r = self.painel()
         caminho = QPainterPath()
         caminho.addRoundedRect(r, 28, 28)
-        if self.fundo:        # vidro: o fundo desfocado por baixo, sem a grade aparecendo
+        if transparencia_reduzida():
+            p.fillPath(caminho, QColor(58, 58, 62))
+        elif self.fundo:        # vidro: o fundo desfocado por baixo, sem a grade aparecendo
             p.save()
             p.setClipPath(caminho)
             p.resetTransform()

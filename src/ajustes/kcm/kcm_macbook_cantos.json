@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Description": "Uma ação para cada canto da tela",
+        "Icon": "preferences-desktop-screen-edges",
+        "Id": "kcm_macbook_cantos",
+        "Name": "Cantos Ativos"
+    },
+    "X-KDE-Keywords": "cantos ativos,hot corners,canto,borda,mission control,mesa,bloquear tela,protetor de tela,launchpad,mesa e dock",
+    "X-KDE-System-Settings-Parent-Category": "appearance",
+    "X-KDE-Weight": 4
+}

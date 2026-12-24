@@ -37,6 +37,11 @@ public:
     {
         QProcess::startDetached(QStringLiteral("/usr/local/bin/macbook-dock"), {QStringLiteral("padrao")});
     }
+    // Mesa e Dock ▸ Cantos Ativos… (módulo kcm_macbook_cantos, pacote ajustes/)
+    Q_INVOKABLE void abrirCantos()
+    {
+        QProcess::startDetached(QStringLiteral("systemsettings"), {QStringLiteral("kcm_macbook_cantos")});
+    }
 Q_SIGNALS:
     void estadoMudou();
 };
