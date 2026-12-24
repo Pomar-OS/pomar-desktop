@@ -306,7 +306,7 @@ def cantos_nomes_da_marca():
         os.environ['POMAR_MARCA_DIR'] = str(AQUI.parent / 'marca' / 'pomar')
         CA.pa.marca.limpar_cache()
         nomes = {x['id']: x['nome'] for x in CA.acoes(True)}
-        assert nomes['missioncontrol'] == 'Panorama' and nomes['launchpad'] == 'Colheita', nomes
+        assert nomes['missioncontrol'] == 'Janelas' and nomes['launchpad'] == 'Apps', nomes
         apple = AQUI.parent / 'marca' / 'apple'          # pacote privado: não vai para a cópia pública
         if (apple / 'nomes').is_file():
             os.environ['POMAR_MARCA_DIR'] = str(apple)
@@ -512,7 +512,7 @@ def barra_itens_ocultar_e_relogio():
         assert r['bat']['General:showPercentage'] is True
         rel = r['relogio']
         assert rel['General:estilo'] == 'analogico' and rel['General:usar24h'] is False and rel['General:mostrarSegundos'] is True
-        # o Farol volta antes da Central e do relógio
+        # a Busca volta antes da Central e do relógio
         BA.principal(['item', 'farol', 'sim'])
         r = Plasma.rodar((Path(a.dir) / 'plasma.js').read_text())
         assert r['tipos'][-3:] == ['org.kde.milou', 'br.projeto.central', 'br.projeto.notificacoes'], r['tipos']
@@ -537,7 +537,7 @@ def barra_erros_e_estado():
         assert any(c[:4] == ['qdbus', 'org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell.evaluateScript']
                    for c in a.kde.log)
         e = BA.estado()
-        assert e['itens']['som'] is True and 'tem_bateria' in e and e['nomes']['farol'] in ('Farol', 'Spotlight'), e
+        assert e['itens']['som'] is True and 'tem_bateria' in e and e['nomes']['farol'] in ('Busca', 'Spotlight'), e
 
 
 @caso

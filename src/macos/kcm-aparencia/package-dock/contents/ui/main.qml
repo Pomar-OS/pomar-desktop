@@ -9,7 +9,7 @@ KCM.SimpleKCM {
     id: raiz
     property var e: kcm.estado
     // grade de apps: o nome do pacote de marca (atual/nomes), senão o do Pomar
-    property string deLaunchpad: "da Colheita"
+    property string deLaunchpad: "dos Apps"
     // Stage Manager: o nome vem da marca (chave stagemanager), senão o do Pomar
     property string nomePalco: "Palco"
     // a seção só aparece com o pacote arquivos/palco instalado (macbook-dock estado traz as linhas palco-*)
@@ -25,7 +25,10 @@ KCM.SimpleKCM {
                 if (l !== "" && l[0] !== "#" && j > 0) t[l.substring(0, j).trim()] = l.substring(j + 1).trim()
             }
             if (t.stagemanager) raiz.nomePalco = t.stagemanager
-            if (t.launchpad) raiz.deLaunchpad = (t["launchpad.genero"] === "f" ? "da " : "do ") + t.launchpad
+            if (t.launchpad) {   // launchpad.genero=m|f|mp|fp: "do Launchpad", "dos Apps"
+                var g = t["launchpad.genero"] || "m"
+                raiz.deLaunchpad = (g[0] === "f" ? "da" : "do") + (g[1] === "p" ? "s " : " ") + t.launchpad
+            }
             lerMarca(arquivos.slice(1))
         }
         x.open("GET", arquivos[0])

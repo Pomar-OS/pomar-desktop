@@ -175,7 +175,7 @@ KCM.SimpleKCM {
                 QQC2.Label { visible: !raiz.e.tem_bateria; text: "(sem bateria neste computador)"; opacity: 0.6 }
             }
             Item1 { Kirigami.FormData.label: "Menu de Entrada (teclado):"; chave: "teclado" }
-            Item1 { Kirigami.FormData.label: ((raiz.e.nomes || {}).farol || "Farol") + ":"; chave: "farol" }
+            Item1 { Kirigami.FormData.label: ((raiz.e.nomes || {}).farol || "Busca") + ":"; chave: "farol" }
             Item1 { Kirigami.FormData.label: "Central de Controle:"; chave: "central" }
             Item1 { Kirigami.FormData.label: "Relógio:"; chave: "relogio" }
 

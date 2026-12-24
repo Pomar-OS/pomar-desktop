@@ -22,10 +22,10 @@ except ImportError:                   # rodando do repositório
 
 
 def texto_marca(modelo):
-    """'{launchpad}' → 'Colheita' (ou 'Launchpad' no pacote apple)."""
+    """'{launchpad}' → 'Apps' (ou 'Launchpad' no pacote apple)."""
     if marca is None:
-        return modelo.replace('{launchpad}', 'Colheita').replace('{missioncontrol}', 'Panorama') \
-                     .replace('{spotlight}', 'Farol')
+        return modelo.replace('{launchpad}', 'Apps').replace('{missioncontrol}', 'Janelas') \
+                     .replace('{spotlight}', 'Busca')
     return marca.texto(modelo)
 
 

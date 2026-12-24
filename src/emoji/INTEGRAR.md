@@ -14,7 +14,7 @@ Em `scripts/remote/arquivos/keyd.conf`, na seção `[cmd+control]` já existente
 space = C-M-space
 ```
 
-Sem a linha, ⌃⌘Espaço cai na camada `[cmd]` (`space = A-space`, o Farol). Conferido com `keyd check` e de
+Sem a linha, ⌃⌘Espaço cai na camada `[cmd]` (`space = A-space`, a Busca). Conferido com `keyd check` e de
 ponta a ponta na VM (ver o fim deste arquivo).
 
 ## 2. Etapa de instalação (75-macos.sh)

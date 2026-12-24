@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Janela "Sobre" (o título vem da marca: chave `sobre`). Dados fixos em /usr/local/share/macbook/sobre.json (root).
 # O nome e o subtítulo do modelo podem vir do pacote de marca (chave modelo.<DMI>=Nome|Subtítulo).
-import json, os, platform, subprocess, sys
+import json, os, platform, shutil, subprocess, sys
 try:
     import marca                      # comum/marca.py: nomes da marca ativa (Pomar, ou o pacote instalado)
 except ImportError:
@@ -95,7 +95,8 @@ def main():
     v.addSpacing(18)
 
     mais = QPushButton('Mais Informações…')
-    mais.clicked.connect(lambda: subprocess.Popen(['kinfocenter']))
+    # Informações do Sistema (macbook-infosistema); sem ele, o Centro de Informações do KDE
+    mais.clicked.connect(lambda: subprocess.Popen(['macbook-infosistema'] if shutil.which('macbook-infosistema') else ['kinfocenter']))
     v.addWidget(mais, alignment=Qt.AlignCenter)
     # largura: no mínimo 360 px; valores longos alargam a janela (até 560) em vez de quebrar a linha
     w.setMinimumWidth(0); w.setMaximumWidth(16777215)

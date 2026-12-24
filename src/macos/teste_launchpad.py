@@ -39,8 +39,8 @@ def preparar():
     desktop('org.kde.ark.desktop', 'Ark', 'Utility;Archiving;')
     desktop('org.kde.filelight.desktop', 'Filelight', 'System;')
     desktop('escondido.desktop', 'Escondido', 'Utility;', 'NoDisplay=true\n')
-    for n in range(40):
-        desktop(f'jogo{n:02d}.desktop', f'Jogo {n:02d}', 'Game;')
+    for n in range(40):      # sem categoria: ficam soltos depois das pastas (enchem duas páginas)
+        desktop(f'jogo{n:02d}.desktop', f'Jogo {n:02d}', '')
 
 
 casos = []
@@ -136,7 +136,7 @@ def main():
 
     @caso
     def busca_mostra_buscar_ao_abrir():
-        # o Qt 5 esconde o placeholder de campo centralizado com foco; a Colheita abre com o foco na busca
+        # o Qt 5 esconde o placeholder de campo centralizado com foco; os Apps abrem com o foco na busca
         w = abrir()
         b = w.busca
         b.setFocus()
@@ -152,7 +152,7 @@ def main():
         pg = ids()
         assert pg[:4] == ['arquivos.desktop', 'google-chrome.desktop', 'macbook-calculadora.desktop',
                           'systemsettings.desktop'], pg[:5]
-        assert pg[4] == 'pasta:Outros', pg[4]
+        assert pg[4] == 'pasta:Utilitários', pg[4]
         outros = w.org['paginas'][0][4]['apps']
         assert sorted(outros) == ['org.kde.ark.desktop', 'org.kde.filelight.desktop'], outros
         todos = [x for p in w.org['paginas'] for x in p]
@@ -170,7 +170,7 @@ def main():
     @caso
     def nome_automatico_da_pasta():
         assert lpm.nome_da_pasta([{'cats': ['Game']}, {'cats': ['Game', 'ArcadeGame']}]) == 'Jogos'
-        assert lpm.nome_da_pasta([{'cats': ['Office']}, {'cats': ['WordProcessor']}]) == 'Produtividade'
+        assert lpm.nome_da_pasta([{'cats': ['Office']}, {'cats': ['WordProcessor']}]) == 'Produtividade e Finanças'
         assert lpm.nome_da_pasta([{'cats': []}, {'cats': []}]) == 'Pasta'
 
     @caso
@@ -251,7 +251,7 @@ def main():
         w = abrir()
         a, b = ids().index('jogo00.desktop'), ids().index('jogo01.desktop')
         arrastar(w, centro(w, 0, a), centro(w, 0, b), segurar=0.6)
-        pastas = [x for x in w.org['paginas'][0] if isinstance(x, dict) and x['nome'] == 'Jogos']
+        pastas = [x for x in w.org['paginas'][0] if isinstance(x, dict) and x['nome'] == 'Pasta']   # sem categoria
         assert pastas and pastas[0]['apps'] == ['jogo01.desktop', 'jogo00.desktop'], [x for x in ids()][:12]
         assert w.pasta is pastas[0] and w.titulo_pasta.isVisible(), 'pasta nova não abriu'
         w.titulo_pasta.setText('Meus Jogos')
@@ -308,7 +308,7 @@ def main():
         w = abrir()
         w.ocultar()
         esperar(lambda: not w.isVisible())
-        desktop('jogo-novo.desktop', 'Jogo Novo', 'Game;')
+        desktop('jogo-novo.desktop', 'Jogo Novo', '')          # sem categoria: vai para o fim
         pacotes['jogo-novo.desktop'] = 'jogo-novo'
         w = abrir()
         assert w.org['paginas'][-1][-1] == 'jogo-novo.desktop', w.org['paginas'][-1][-3:]
@@ -390,6 +390,177 @@ def main():
         assert org['paginas'][0] == ['a.desktop', 'macbook-musica.desktop', 'b.desktop'], org['paginas']
         assert org['paginas'][1][0]['apps'] == ['macbook-loja.desktop', 'c.desktop'], org['paginas']
         assert not org['novos'], 'substituto não deveria ganhar o ponto azul'
+
+    # ------------------------------------------------------------ organização por categorias
+    def falsos(*itens):
+        """{id: app} de mentira: (id, nome, categorias)."""
+        return {i: {'id': i, 'nome': n, 'cats': c.split(';') if c else []} for i, n, c in itens}
+
+    def nomes(pagina):
+        return [x if isinstance(x, str) else ('pasta:' + x['nome'], x['apps']) for x in pagina]
+
+    @caso
+    def padrao_primeira_pagina_e_pastas_por_categoria():
+        apps = falsos(('arquivos.desktop', 'Arquivos', 'System;'), ('macbook-correio.desktop', 'Mail', 'Email;'),
+                      ('systemsettings.desktop', 'Ajustes', 'Settings;'),
+                      ('macbook-calculadora.desktop', 'Calculadora', 'Utility;'),
+                      ('libreoffice-writer.desktop', 'Writer', 'Office;'), ('libreoffice-calc.desktop', 'Calc', 'Office;'),
+                      ('vlc.desktop', 'VLC', 'AudioVideo;'), ('youtube.desktop', 'YouTube', 'AudioVideo;'),
+                      ('macbook-photobooth.desktop', 'Câmera', 'AudioVideo;'),
+                      ('org.kde.konsole.desktop', 'Terminal', 'System;'), ('macbook-monitor.desktop', 'Monitor', 'System;'),
+                      ('macbook-captura.desktop', 'Captura de Tela', 'Utility;Graphics;'),
+                      ('xadrez.desktop', 'Xadrez', 'Game;BoardGame;'), ('semcat.desktop', 'Sem Categoria', ''))
+        o = lpm.organizacao_padrao(apps)
+        assert len(o['paginas']) == 1, o['paginas']
+        assert nomes(o['paginas'][0]) == [
+            'arquivos.desktop', 'macbook-correio.desktop', 'macbook-calculadora.desktop', 'systemsettings.desktop',
+            ('pasta:Produtividade e Finanças', ['libreoffice-calc.desktop', 'libreoffice-writer.desktop']),
+            ('pasta:Criatividade', ['macbook-photobooth.desktop']),
+            ('pasta:Entretenimento', ['vlc.desktop', 'youtube.desktop']),
+            ('pasta:Jogos', ['xadrez.desktop']),
+            ('pasta:Utilitários', ['macbook-captura.desktop', 'macbook-monitor.desktop', 'org.kde.konsole.desktop']),
+            'semcat.desktop'], nomes(o['paginas'][0])
+        assert all(x['cat'] == x['nome'] for x in o['paginas'][0] if isinstance(x, dict))
+        assert not lpm.sincronizar(o, apps), 'a organização padrão já deveria estar sincronizada (pasta de um app)'
+        assert lpm.organizar_por_categorias(o, apps) == 0, 'a padrão já está organizada'
+
+    @caso
+    def app_desconhecido_vai_pelo_categories():
+        c = lpm.categoria
+        assert c('x.desktop', {'cats': ['Network', 'Chat']}) == 'Social'
+        assert c('x.desktop', {'cats': ['Game', 'ArcadeGame']}) == 'Jogos'
+        assert c('x.desktop', {'cats': ['Utility', 'TextEditor', 'Development']}) == 'Desenvolvedor'
+        assert c('x.desktop', {'cats': ['Graphics', '2DGraphics']}) == 'Criatividade'
+        assert c('x.desktop', {'cats': ['Education', 'Math']}) == 'Educação'
+        assert c('x.desktop', {'cats': ['Office', 'Finance']}) == 'Produtividade e Finanças'
+        assert c('x.desktop', {'cats': ['Qt', 'KDE']}) is None, 'sem categoria conhecida fica solto'
+        assert c('macbook-calculadora.desktop', {'cats': ['Utility']}) is None, 'Calculadora fica solta, como no Mac'
+        assert c('org.kde.konsole.desktop', {'cats': []}) == 'Utilitários', 'a tabela vale mais que o Categories='
+        assert lpm.nome_da_pasta([{'id': 'vlc.desktop', 'cats': []}, {'id': 'youtube.desktop'}]) == 'Entretenimento'
+
+    @caso
+    def app_novo_entra_na_pasta_que_ja_existe():
+        apps = falsos(('a.desktop', 'A', ''), ('org.kde.ark.desktop', 'Ark', 'Utility;'),
+                      ('org.kde.filelight.desktop', 'Filelight', 'System;'), ('teams.desktop', 'Teams', ''),
+                      ('macbook-discos.desktop', 'Utilitário de Disco', 'System;'),
+                      ('libreoffice-writer.desktop', 'Writer', 'Office;'), ('planilha.desktop', 'Planilha', 'Office;'))
+        o = {'versao': 1, 'novos': [], 'paginas': [[
+            'a.desktop', {'id': 'u', 'nome': 'Outros', 'apps': ['org.kde.ark.desktop', 'org.kde.filelight.desktop']},
+            {'id': 'p', 'nome': 'Escritório', 'apps': ['teams.desktop', 'planilha.desktop']}]]}
+        assert lpm.sincronizar(o, apps)
+        pg = o['paginas'][0]
+        assert len(pg) == 3, nomes(pg)
+        assert pg[1]['apps'] == ['org.kde.ark.desktop', 'org.kde.filelight.desktop', 'macbook-discos.desktop'], pg[1]
+        assert pg[2]['apps'] == ['teams.desktop', 'planilha.desktop', 'libreoffice-writer.desktop'], pg[2]
+        assert pg[1]['nome'] == 'Outros' and 'cat' not in pg[1], 'a pasta do usuário não deveria mudar de nome'
+        assert set(o['novos']) == {'macbook-discos.desktop', 'libreoffice-writer.desktop'}, 'sem ponto azul'
+
+    @caso
+    def app_novo_cria_a_pasta_da_categoria_no_fim():
+        apps = falsos(('a.desktop', 'A', ''), ('b.desktop', 'B', ''), ('xadrez.desktop', 'Xadrez', 'Game;'),
+                      ('macbook-correio.desktop', 'Mail', 'Email;'))
+        o = {'versao': 1, 'novos': [], 'paginas': [['b.desktop'], ['a.desktop']]}
+        assert lpm.sincronizar(o, apps)
+        assert o['paginas'][0] == ['b.desktop', 'macbook-correio.desktop'], 'app principal deveria ir à 1ª página'
+        f = o['paginas'][-1][-1]
+        assert isinstance(f, dict) and f['nome'] == 'Jogos' and f['cat'] == 'Jogos' and f['apps'] == ['xadrez.desktop'], f
+        antes = json.dumps(o, sort_keys=True)
+        assert not lpm.sincronizar(o, apps), 'pasta de categoria com um app não deveria se desfazer'
+        assert json.dumps(o, sort_keys=True) == antes
+        f['nome'] = 'Diversão'                   # renomeada pelo usuário: continua sendo a dos jogos
+        apps.update(falsos(('damas.desktop', 'Damas', 'Game;')))
+        lpm.sincronizar(o, apps)
+        assert f['apps'] == ['xadrez.desktop', 'damas.desktop'] and f['nome'] == 'Diversão', f
+
+    def org_do_usuario():
+        apps = falsos(('arquivos.desktop', 'Arquivos', ''), ('vlc.desktop', 'VLC', 'AudioVideo;'),
+                      ('macbook-servidores.desktop', 'Conectar ao Servidor', 'Network;'),
+                      ('org.kde.ark.desktop', 'Ark', ''), ('libreoffice-writer.desktop', 'Writer', 'Office;'),
+                      ('teams.desktop', 'Teams', ''), ('libreoffice-draw.desktop', 'Draw', 'Graphics;'),
+                      ('macbook-monitor.desktop', 'Monitor de Atividade', ''), ('semcat.desktop', 'Sem', ''),
+                      ('macbook-calculadora.desktop', 'Calculadora', 'Utility;'),
+                      ('macbook-captura.desktop', 'Captura de Tela', 'Utility;'))
+        o = {'versao': 1, 'novos': [], 'fixos': ['macbook-monitor.desktop'], 'paginas': [
+            ['arquivos.desktop', 'vlc.desktop', 'macbook-servidores.desktop',
+             {'id': 'm', 'nome': 'Meus', 'apps': ['org.kde.ark.desktop', 'libreoffice-writer.desktop']}],
+            ['teams.desktop', 'libreoffice-draw.desktop', 'macbook-monitor.desktop', 'semcat.desktop',
+             'macbook-calculadora.desktop', 'macbook-captura.desktop']]}
+        return o, apps
+
+    @caso
+    def organizar_por_categorias_mantem_as_pastas_do_usuario():
+        o, apps = org_do_usuario()
+        assert lpm.organizar_por_categorias(o, apps) == 4
+        assert len(o['paginas']) == 2, o['paginas']
+        p0, p1 = (nomes(p) for p in o['paginas'])
+        assert p0 == ['arquivos.desktop', 'vlc.desktop',
+                      ('pasta:Meus', ['org.kde.ark.desktop', 'libreoffice-writer.desktop'])], p0
+        assert p1 == ['macbook-monitor.desktop', 'semcat.desktop', 'macbook-calculadora.desktop',
+                      ('pasta:Produtividade e Finanças', ['teams.desktop']),
+                      ('pasta:Criatividade', ['libreoffice-draw.desktop']),
+                      ('pasta:Utilitários', ['macbook-captura.desktop', 'macbook-servidores.desktop'])], p1
+
+    @caso
+    def organizar_por_categorias_e_idempotente():
+        o, apps = org_do_usuario()
+        lpm.organizar_por_categorias(o, apps)
+        antes = json.dumps(o, sort_keys=True)
+        assert lpm.organizar_por_categorias(o, apps) == 0
+        assert not lpm.sincronizar(o, apps)
+        assert json.dumps(o, sort_keys=True) == antes, 'a segunda vez mudou a organização'
+
+    @caso
+    def menu_no_vazio_organiza_com_confirmacao():
+        w = abrir()
+        menus = []
+        orig = w.menu_organizar
+        w.menu_organizar = lambda pos: menus.append(pos)
+        try:
+            from PyQt5.QtGui import QContextMenuEvent
+            QApplication.sendEvent(w, QContextMenuEvent(QContextMenuEvent.Mouse, QPoint(20, 300), QPoint(20, 300)))
+            assert menus, 'botão direito no vazio não abriu o menu'
+            c = centro(w, 0, 0).toPoint()
+            QApplication.sendEvent(w, QContextMenuEvent(QContextMenuEvent.Mouse, c, c))
+            assert len(menus) == 1, 'botão direito sobre um app não deveria abrir o menu de organizar'
+        finally:
+            w.menu_organizar = orig
+        # um app de utilidade solto na última página, como quem tinha a organização antiga
+        for p in w.org['paginas']:
+            for it in p:
+                if isinstance(it, dict) and 'org.kde.ark.desktop' in it['apps']:
+                    it['apps'].remove('org.kde.ark.desktop')
+        w.org['paginas'][-1].append('org.kde.ark.desktop')
+        lpm.salvar_org(w.org)
+        w.pedir_organizar()
+        assert w.alerta.isVisible() and w.alerta.ok.text() == 'Organizar', 'sem o alerta de confirmação'
+        QTest.keyClick(w.alerta.ok, Qt.Key_Escape)
+        assert not w.alerta.isVisible() and 'org.kde.ark.desktop' in w.org['paginas'][-1], 'Esc deveria cancelar'
+        w.pedir_organizar()
+        w.alerta.ok.click()
+        assert not w.alerta.isVisible()
+        f = next(x for x in w.org['paginas'][0] if isinstance(x, dict) and x.get('cat') == 'Utilitários')
+        assert 'org.kde.ark.desktop' in f['apps'], f
+        assert 'org.kde.ark.desktop' in next(x for x in org()['paginas'][0] if isinstance(x, dict))['apps'], 'não salvou'
+        # app novo com categoria: entra numa pasta nova no fim, com o ponto azul
+        w.ocultar()
+        esperar(lambda: not w.isVisible())
+        desktop('planilha-nova.desktop', 'Planilha Nova', 'Office;Spreadsheet;')
+        w = abrir()
+        f = w.org['paginas'][-1][-1]
+        assert isinstance(f, dict) and f['nome'] == 'Produtividade e Finanças' and f['apps'] == ['planilha-nova.desktop'], f
+        assert 'planilha-nova.desktop' in w.org['novos']
+        w.ir_pagina(len(w.org['paginas']) - 1, animar=False)
+        clicar(w, centro(w, w.pagina, len(w.org['paginas'][-1]) - 1))
+        assert w.pasta is f, 'clique não abriu a pasta nova'
+        clicar(w, w.rect_icone(w.celula_pasta(0)).center())
+        assert lancados[-1:] == ['planilha-nova.desktop'] and 'planilha-nova.desktop' not in org()['novos']
+        (APPS / 'planilha-nova.desktop').unlink()
+        # linha de comando
+        w.ocultar()
+        esperar(lambda: not w.isVisible())
+        sys.argv = ['macbook-launchpad', '--organizar-categorias']
+        lpm.main()
+        assert org()['paginas'], 'a linha de comando estragou a organização'
 
     so = os.environ.get('SO', '')
     sel = [c for c in casos if so in c.__name__]

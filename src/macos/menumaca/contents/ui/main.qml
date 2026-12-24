@@ -20,7 +20,7 @@ Item {
     readonly property string pastaMarca: "/usr/local/share/pomar/marca/"
     readonly property string lerNomes: "cat " + pastaMarca + "pomar/nomes " + pastaMarca + "atual/nomes"
     // nomes visíveis (os do Pomar até ler o pacote)
-    property var n: ({ sobre: "Sobre Este Pomar", appstore: "Feira" })
+    property var n: ({ sobre: "Sobre Este Pomar", appstore: "Loja" })
 
     PlasmaCore.DataSource {
         id: exec

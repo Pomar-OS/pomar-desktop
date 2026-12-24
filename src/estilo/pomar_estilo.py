@@ -7,7 +7,7 @@
 - Acessibilidade ▸ "Reduzir transparência": superfícies do projeto opacas, sem desfoque do KWin, Dock e menus opacos.
 
 Os ícones vêm do tema MacTahoe (o mesmo que a marca troca com assinatura em aplicar-marca.sh: aqui nada é escrito
-nas pastas do tema). Este programa gera um tema derivado só com os ícones que a pessoa vê (Dock, Colheita, apps do
+nas pastas do tema). Este programa gera um tema derivado só com os ícones que a pessoa vê (Dock, Apps, apps do
 projeto e pastas), em PNG, num tema do usuário `Pomar-Estilo-<modo>` que herda o MacTahoe do modo claro/escuro.
 Cada ícone transformado fica no cache (~/.cache/pomar-estilo): refazer leva segundos.
 
@@ -449,7 +449,7 @@ def transformar(a, params):
 
 # ---------------------------------------------------------------- quais ícones e de onde
 def pastas_apps():
-    """As mesmas pastas de .desktop que a Colheita lê (pela ordem do XDG)."""
+    """As mesmas pastas de .desktop que os Apps leem (pela ordem do XDG)."""
     dados = (os.environ.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share').split(':')
     return ([os.path.join(os.environ.get('XDG_DATA_HOME') or _home('.local', 'share'), 'applications')] +
             [os.path.join(d, 'applications') for d in dados if d] + ['/var/lib/snapd/desktop/applications'])
@@ -475,7 +475,7 @@ def _desktop(f):
 
 
 def icones_dos_apps():
-    """Ícones da Colheita (todos os apps visíveis, o que inclui os do projeto) e da Dock (lançadores do plank)."""
+    """Ícones dos Apps (todos os apps visíveis, o que inclui os do projeto) e da Dock (lançadores do plank)."""
     nomes = set(EXTRAS)
     vistos = set()
     for p in pastas_apps():

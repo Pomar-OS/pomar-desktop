@@ -15,8 +15,8 @@ Instalação: `instalar.sh [usuário]` (root, idempotente); `instalar.sh --remov
 
 ## Cantos Ativos
 A tela em miniatura (com o fundo de verdade) e um menu em cada canto, como em Mesa e Dock ▸ Cantos Ativos….
-Ações: Mission Control (nome da marca: Panorama), Janelas do Aplicativo, Mesa, Central de Notificações,
-Launchpad (Colheita), Iniciar Protetor de Tela (só se `macbook-protetor` existir), Desligar Tela, Bloquear Tela e "–".
+Ações: Mission Control (nome da marca: Janelas), Janelas do Aplicativo, Mesa, Central de Notificações,
+Launchpad (Apps), Iniciar Protetor de Tela (só se `macbook-protetor` existir), Desligar Tela, Bloquear Tela e "–".
 Segurar ⌘, ⌥, ⌃ ou ⇧ ao escolher a ação faz o canto exigir a tecla (o símbolo aparece antes do nome).
 
 - Sem tecla, Mesa e Bloquear Tela vão para o `[ElectricBorders]` e Mission Control/Janelas do Aplicativo para o
@@ -44,13 +44,13 @@ Mais Quente, 5800 K a 2600 K, com prévia na tela enquanto arrasta).
 - Central de Controle: botão redondo do Night Shift à direita do título "Tela" (`central/central.py`).
 
 ## Barra de Menus
-Itens (Wi-Fi, Bluetooth, Som, Bateria com "Mostrar Porcentagem", Menu de Entrada, Farol, Central de Controle,
+Itens (Wi-Fi, Bluetooth, Som, Bateria com "Mostrar Porcentagem", Menu de Entrada, Busca, Central de Controle,
 Relógio), "Ocultar e mostrar a barra de menus automaticamente" (Sempre / Em Tela Cheia / Nunca) e as opções do
 relógio (Digital/Analógico, Mostrar a data Quando Couber/Sempre/Nunca, dia da semana, 24 horas, AM/PM, segundos,
 piscar os separadores), com a barra em miniatura no alto.
 
 - Itens da bandeja: `shownItems`/`hiddenItems` (escondido continua carregado: teclas de volume e avisos funcionam).
-- Farol, Central e relógio: quando muda o conjunto, os três saem e voltam na ordem do Mac.
+- Busca, Central e relógio: quando muda o conjunto, os três saem e voltam na ordem do Mac.
 - Relógio: opções novas no `config/main.xml` do plasmoide `br.projeto.notificacoes`.
 - A escolha fica em `~/.config/macbook-barra.json`; `macbook-barra aplicar` refaz depois de `macbook-layout`.
 - "Nunca" e "Em Tela Cheia" dão o mesmo resultado no KWin: a barra fica visível e as janelas em tela cheia a cobrem.

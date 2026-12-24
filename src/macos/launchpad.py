@@ -8,9 +8,13 @@ Grade de apps em tela cheia sobre a mesa desfocada, com:
 - pastas: soltar um app sobre outro cria a pasta com nome pela categoria; abrir, renomear, tirar apps;
 - modo de edição: segurar um ícone ou a tecla Option faz os ícones tremerem; o X apaga os apps instalados
   depois (os que vieram com o sistema não têm X, como os apps da Apple);
-- ponto azul nos apps novos até a primeira abertura; apps novos entram no fim;
+- ponto azul nos apps novos até a primeira abertura (também na pasta onde eles entraram);
 - arrastar um app para a Dock.
-Fica residente (oculto) para abrir na hora. Uso: macbook-launchpad [--residente | --restaurar]
+- organização padrão por categorias, como a vista Apps do macOS Tahoe: a primeira página com os apps principais e
+  depois uma pasta por categoria; apps novos entram na pasta da categoria (com o ponto azul); botão direito no
+  vazio ▸ Organizar por Categorias (ou --organizar-categorias) põe os apps soltos nas pastas sem mexer nas do usuário.
+Fica residente (oculto) para abrir na hora.
+Uso: macbook-launchpad [--residente | --restaurar | --organizar-categorias]
 """
 import json
 import math
@@ -31,7 +35,12 @@ from PyQt5.QtCore import (QEasingCurve, QEvent, QMimeData, QPointF, QProcess, QP
                           QThread, QTimer, QUrl, QVariantAnimation, Qt, pyqtSignal)
 from PyQt5.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
-from PyQt5.QtWidgets import QApplication, QLineEdit, QMessageBox, QWidget
+from PyQt5.QtWidgets import QApplication, QLineEdit, QMenu, QMessageBox, QPushButton, QWidget
+
+try:                                     # menus no estilo do Mac (comum/macmenu.py), se instalado
+    import macmenu
+except ImportError:
+    macmenu = None
 
 try:                                     # Aparência ▸ Reduzir transparência (arquivos/estilo)
     from pomar_estilo import transparencia_reduzida
@@ -50,26 +59,98 @@ DIRS = [d for d in os.environ.get('MACBOOK_LAUNCHPAD_DIRS', '').split(':') if d]
      '/usr/share/applications', '/var/lib/snapd/desktop/applications']
 OCULTOS = {'macbook-launchpad.desktop', 'macbook-sobre.desktop', 'macbook-forcar-encerrar.desktop',
            # técnicos ou duplicados: continuam instalados, só não aparecem aqui
-           'byobu.desktop', 'htop.desktop', 'vim.desktop', 'info.desktop', 'display-im6.q16.desktop',
+           'org.kde.spectacle.desktop', 'org.kde.drkonqi.coredump.gui.desktop', 'byobu.desktop', 'htop.desktop', 'vim.desktop', 'info.desktop', 'display-im6.q16.desktop',
            'kvantummanager.desktop', 'plank.desktop', 'org.kde.dolphin.desktop', 'org.kde.plasma.emojier.desktop',
            'mpv.desktop', 'org.kde.kinfocenter.desktop', 'nm-connection-editor.desktop',
            'org.kde.kuserfeedback-console.desktop', 'org.kde.kded5.desktop', 'org.kde.ksysguard.desktop',
            'debian-xterm.desktop', 'debian-uxterm.desktop', 'yelp.desktop', 'gcr-prompter.desktop',
            'gcr-viewer.desktop', 'software-properties-drivers.desktop', 'qvidcap.desktop', 'qv4l2.desktop',
            'cmake-gui.desktop', 'org.kde.kmenuedit.desktop'}
-# Primeira página, como a do Mac (os que existirem); o resto vem depois, e utilitários vão para "Outros"
+# Primeira página, como a do Mac (os que existirem): os apps principais e, no fim, os que no Mac também ficam soltos
+# (Calculadora, Dicionário, Relógio, Tempo, TextEdit) e os Ajustes. Depois vêm as pastas por categoria.
 PRIMEIRA = ['arquivos.desktop', 'macbook-loja.desktop', 'google-chrome.desktop', 'firefox.desktop',
-            'firefox_firefox.desktop', 'youtube.desktop', 'macbook-musica.desktop', 'macbook-previa.desktop', 'macbook-fotos.desktop',
-            'macbook-photobooth.desktop', 'vlc.desktop', 'libreoffice-writer.desktop',
-            'libreoffice-calc.desktop', 'libreoffice-impress.desktop', 'macbook-editor.desktop', 'macbook-calculadora.desktop', 'macbook-notas.desktop', 'macbook-lembretes.desktop', 'macbook-calendario.desktop', 'macbook-relogio.desktop', 'macbook-tempo.desktop',
-            'bitwarden.desktop', 'org.kde.konsole.desktop', 'systemsettings.desktop']
-CATS_OUTROS = {'System', 'Settings', 'Utility', 'Monitor', 'Archiving', 'Compression', 'PackageManager'}
-NOMES_PASTA = [({'Game'}, 'Jogos'), ({'Office', 'WordProcessor', 'Spreadsheet', 'Presentation'}, 'Produtividade'),
-               ({'Graphics', 'Photography', '2DGraphics', '3DGraphics'}, 'Criatividade'),
-               ({'AudioVideo', 'Audio', 'Video', 'Player', 'Music'}, 'Entretenimento'),
-               ({'Development', 'IDE'}, 'Desenvolvedor'), ({'Education', 'Science', 'Math'}, 'Educação'),
-               ({'Network', 'WebBrowser', 'Email', 'Chat', 'InstantMessaging'}, 'Internet'),
-               (CATS_OUTROS, 'Utilitários')]
+            'firefox_firefox.desktop', 'macbook-correio.desktop', 'macbook-mensagens.desktop',
+            'macbook-musica.desktop', 'macbook-fotos.desktop', 'macbook-contatos.desktop', 'macbook-calendario.desktop',
+            'macbook-notas.desktop', 'macbook-lembretes.desktop', 'macbook-mapas.desktop', 'macbook-previa.desktop',
+            'macbook-calculadora.desktop', 'macbook-dicionario.desktop', 'macbook-relogio.desktop',
+            'macbook-tempo.desktop', 'macbook-editor.desktop', 'systemsettings.desktop']
+# A primeira página das versões anteriores: quem já tem a organização salva escolheu (ou aceitou) estes ali
+PRIMEIRA_ANTIGA = {'arquivos.desktop', 'macbook-loja.desktop', 'google-chrome.desktop', 'firefox.desktop',
+                   'firefox_firefox.desktop', 'youtube.desktop', 'macbook-musica.desktop', 'macbook-previa.desktop',
+                   'macbook-fotos.desktop', 'macbook-photobooth.desktop', 'vlc.desktop', 'libreoffice-writer.desktop',
+                   'libreoffice-calc.desktop', 'libreoffice-impress.desktop', 'macbook-editor.desktop',
+                   'macbook-calculadora.desktop', 'macbook-notas.desktop', 'macbook-lembretes.desktop',
+                   'macbook-calendario.desktop', 'macbook-relogio.desktop', 'macbook-tempo.desktop',
+                   'bitwarden.desktop', 'org.kde.konsole.desktop', 'systemsettings.desktop'}
+
+# Categorias da vista Apps do macOS Tahoe, na ordem em que as pastas aparecem
+PRODUTIVIDADE, CRIATIVIDADE, ENTRETENIMENTO = 'Produtividade e Finanças', 'Criatividade', 'Entretenimento'
+INFORMACAO, SOCIAL, EDUCACAO, JOGOS = 'Informação e Leitura', 'Social', 'Educação', 'Jogos'
+DESENVOLVEDOR, UTILITARIOS = 'Desenvolvedor', 'Utilitários'
+CATEGORIAS = [PRODUTIVIDADE, CRIATIVIDADE, ENTRETENIMENTO, INFORMACAO, SOCIAL, EDUCACAO, JOGOS, DESENVOLVEDOR,
+              UTILITARIOS]
+# Outros nomes de pasta que valem como a categoria (o "Outros" é a pasta de utilitários do Launchpad clássico)
+APELIDOS = {UTILITARIOS: {'outros', 'utilitarios', 'utilidades'}, PRODUTIVIDADE: {'produtividade', 'escritorio'},
+            DESENVOLVEDOR: {'desenvolvimento', 'ferramentas de desenvolvedor', 'programacao'},
+            INFORMACAO: {'informacao', 'leitura'}, ENTRETENIMENTO: {'multimidia'}}
+# Categoria de cada app conhecido (os nossos e os que vêm no sistema); os outros vão pelo Categories= do .desktop
+MAPA = {
+    # Produtividade e Finanças
+    'macbook-bilhetes.desktop': PRODUTIVIDADE,
+    'macbook-gravador.desktop': UTILITARIOS,
+    'macbook-infosistema.desktop': UTILITARIOS,
+    'macbook-medidor-cores.desktop': UTILITARIOS,
+    'libreoffice-writer.desktop': PRODUTIVIDADE, 'libreoffice-calc.desktop': PRODUTIVIDADE,
+    'libreoffice-impress.desktop': PRODUTIVIDADE, 'libreoffice-startcenter.desktop': PRODUTIVIDADE,
+    'libreoffice-base.desktop': PRODUTIVIDADE, 'teams.desktop': PRODUTIVIDADE, 'org.kde.okular.desktop': PRODUTIVIDADE,
+    'macbook-pdf.desktop': PRODUTIVIDADE, 'macbook-freeform.desktop': PRODUTIVIDADE,
+    # Criatividade
+    'macbook-photobooth.desktop': CRIATIVIDADE, 'libreoffice-draw.desktop': CRIATIVIDADE,
+    'org.kde.gwenview.desktop': CRIATIVIDADE, 'org.kde.kamoso.desktop': CRIATIVIDADE, 'gimp.desktop': CRIATIVIDADE,
+    'org.inkscape.Inkscape.desktop': CRIATIVIDADE, 'org.kde.kdenlive.desktop': CRIATIVIDADE,
+    'org.kde.krita.desktop': CRIATIVIDADE,
+    # Entretenimento
+    'vlc.desktop': ENTRETENIMENTO, 'youtube.desktop': ENTRETENIMENTO, 'org.kde.elisa.desktop': ENTRETENIMENTO,
+    'macbook-tv.desktop': ENTRETENIMENTO, 'macbook-podcasts.desktop': ENTRETENIMENTO,
+    'spotify.desktop': ENTRETENIMENTO, 'spotify_spotify.desktop': ENTRETENIMENTO,
+    # Informação e Leitura
+    'macbook-livros.desktop': INFORMACAO, 'macbook-noticias.desktop': INFORMACAO, 'macbook-bolsa.desktop': INFORMACAO,
+    # Social
+    'macbook-facetime.desktop': SOCIAL, 'org.telegram.desktop.desktop': SOCIAL, 'discord.desktop': SOCIAL,
+    'whatsapp.desktop': SOCIAL,
+    # Educação
+    'libreoffice-math.desktop': EDUCACAO,
+    # Desenvolvedor
+    'org.kde.kate.desktop': DESENVOLVEDOR, 'code.desktop': DESENVOLVEDOR, 'code_code.desktop': DESENVOLVEDOR,
+    # Utilitários (a pasta "Utilitários" do Mac: Terminal, Monitor de Atividade, Utilitário de Disco…)
+    'org.kde.konsole.desktop': UTILITARIOS, 'macbook-monitor.desktop': UTILITARIOS,
+    'macbook-discos.desktop': UTILITARIOS, 'macbook-captura.desktop': UTILITARIOS,
+    'macbook-timemachine.desktop': UTILITARIOS, 'macbook-firewall.desktop': UTILITARIOS,
+    'macbook-servidores.desktop': UTILITARIOS, 'macbook-protetor.desktop': UTILITARIOS,
+    'macbook-chaves.desktop': UTILITARIOS, 'macbook-fontes.desktop': UTILITARIOS,
+    'macbook-console.desktop': UTILITARIOS, 'macbook-captura-imagem.desktop': UTILITARIOS,
+    'bitwarden.desktop': UTILITARIOS, 'org.kde.ark.desktop': UTILITARIOS, 'org.kde.filelight.desktop': UTILITARIOS,
+    'org.kde.spectacle.desktop': UTILITARIOS, 'kdesystemsettings.desktop': UTILITARIOS,
+    'org.kde.partitionmanager.desktop': UTILITARIOS, 'org.kde.plasma-systemmonitor.desktop': UTILITARIOS,
+    'org.kde.kcalc.desktop': UTILITARIOS, 'org.kde.klipper.desktop': UTILITARIOS,
+    'org.kde.bluedevilsendfile.desktop': UTILITARIOS, 'org.kde.bluedevilwizard.desktop': UTILITARIOS,
+    'org.kde.drkonqi.coredump.gui.desktop': UTILITARIOS, 'org.kde.discover.desktop': UTILITARIOS,
+    'org.kde.dolphin.desktop': UTILITARIOS,
+}
+CATS_OUTROS = {'System', 'Settings', 'Utility', 'Monitor', 'Archiving', 'Compression', 'PackageManager',
+               'FileManager', 'FileTools', 'Filesystem', 'TerminalEmulator', 'Security', 'Accessibility', 'Network',
+               'FileTransfer', 'DesktopSettings', 'HardwareSettings'}
+# Pelo Categories= do .desktop (apps de fora do MAPA); a primeira que casar vence, por isso a ordem importa
+NOMES_PASTA = [({'Game'}, JOGOS), ({'Development', 'IDE', 'Debugger', 'RevisionControl'}, DESENVOLVEDOR),
+               ({'Education', 'Science', 'Math', 'Languages'}, EDUCACAO),
+               ({'Chat', 'InstantMessaging', 'IRCClient', 'VideoConference', 'Telephony'}, SOCIAL),
+               ({'Office', 'WordProcessor', 'Spreadsheet', 'Presentation', 'Finance', 'ProjectManagement', 'Calendar',
+                 'ContactManagement', 'Email'}, PRODUTIVIDADE),
+               ({'Graphics', 'Photography', '2DGraphics', '3DGraphics', 'VectorGraphics', 'RasterGraphics',
+                 'AudioVideoEditing', 'Midi', 'Sequencer'}, CRIATIVIDADE),
+               ({'AudioVideo', 'Audio', 'Video', 'Player', 'Music', 'TV'}, ENTRETENIMENTO),
+               ({'News', 'Literature', 'Documentation', 'Dictionary'}, INFORMACAO),
+               (CATS_OUTROS, UTILITARIOS)]
 PROTEGIDOS = {'plasma-desktop', 'plasma-workspace', 'kwin-x11', 'sddm', 'plank', 'touchegg', 'keyd',
               'network-manager', 'plasma-discover', 'dolphin', 'konsole', 'systemsettings', 'sudo', 'openssh-server',
               'python3', 'python3-pyqt5', 'kio', 'packagekit', 'apt', 'dpkg', 'systemd', 'ubuntu-minimal',
@@ -145,18 +226,27 @@ def chave(item):
     return item if isinstance(item, str) else 'pasta:' + item['id']
 
 
+def categoria(ident, app=None, soltos=True):
+    """Pasta-categoria do app, ou None: os da primeira página (soltos=True) e os sem categoria conhecida ficam soltos."""
+    if soltos and ident in PRIMEIRA:
+        return None
+    if ident in MAPA:
+        return MAPA[ident]
+    cats = set((app or {}).get('cats', []))
+    return next((nome for cs, nome in NOMES_PASTA if cs & cats), None)
+
+
 def nome_da_pasta(apps):
     """Nome automático, como no Mac: a categoria que os apps têm em comum."""
     conta = {}
     for a in apps:
-        for cats, nome in NOMES_PASTA:
-            if cats.intersection(a.get('cats', [])):
-                conta[nome] = conta.get(nome, 0) + 1
-                break
+        c = categoria(a.get('id', ''), a, soltos=False)
+        if c:
+            conta[c] = conta.get(c, 0) + 1
     if not conta:
         return 'Pasta'
     melhor = max(conta.values())
-    return next(nome for _, nome in NOMES_PASTA if conta.get(nome) == melhor)
+    return next(nome for nome in CATEGORIAS if conta.get(nome) == melhor)
 
 
 def cascata(paginas, por_pagina=POR_PAGINA):
@@ -173,13 +263,76 @@ def cascata(paginas, por_pagina=POR_PAGINA):
     return out or [[]]
 
 
+def por_nome(ids, apps):
+    return sorted(ids, key=lambda i: sem_acento(apps.get(i, {}).get('nome', i)))
+
+
+def pasta_categoria(cat, ids):
+    """Pasta criada pela organização automática: guarda a categoria ('cat'), que vale mesmo se for renomeada."""
+    return {'id': novo_id(), 'nome': cat, 'cat': cat, 'apps': list(ids)}
+
+
 def organizacao_padrao(apps):
+    """Primeira página como a do Mac, depois uma pasta por categoria (como a vista Apps do Tahoe), e por fim os
+    apps sem categoria conhecida, soltos."""
     primeira = [i for i in PRIMEIRA if i in apps]
-    resto = sorted((i for i in apps if i not in primeira), key=lambda i: sem_acento(apps[i]['nome']))
-    outros = [i for i in resto if CATS_OUTROS.intersection(apps[i]['cats'])]
-    soltos = [i for i in resto if i not in outros]
-    itens = primeira + ([{'id': novo_id(), 'nome': 'Outros', 'apps': outros}] if len(outros) > 1 else outros) + soltos
+    grupos, soltos = {}, []
+    for i in por_nome((i for i in apps if i not in primeira), apps):
+        c = categoria(i, apps[i])
+        grupos.setdefault(c, []).append(i) if c else soltos.append(i)
+    itens = primeira + [pasta_categoria(c, grupos[c]) for c in CATEGORIAS if c in grupos] + soltos
     return {'versao': 1, 'paginas': cascata([itens]), 'novos': [], 'base': sorted(apps)}
+
+
+def achar_pasta(paginas, cat):
+    """A pasta da categoria: a criada para ela (mesmo renomeada) ou uma do usuário com o nome dela."""
+    pastas = [it for p in paginas for it in p if isinstance(it, dict)]
+    for it in pastas:
+        if it.get('cat') == cat:
+            return it
+    nomes = {sem_acento(cat)} | APELIDOS.get(cat, set())
+    return next((it for it in pastas if sem_acento(it.get('nome', '')).strip() in nomes), None)
+
+
+def distribuir(paginas, grupos, apps):
+    """Põe cada grupo {categoria: [ids]} na pasta da categoria; a que não existe é criada no fim."""
+    for cat in CATEGORIAS:
+        ids = [i for i in grupos.get(cat, []) if i]
+        if not ids:
+            continue
+        f = achar_pasta(paginas, cat)
+        if f is None:
+            f = pasta_categoria(cat, por_nome(ids, apps))
+            if paginas:
+                paginas[-1].append(f)
+            else:
+                paginas.append([f])
+        else:
+            f['apps'] += [i for i in por_nome(ids, apps) if i not in f['apps']]
+
+
+def organizar_por_categorias(org, apps):
+    """"Organizar por Categorias": os apps soltos vão para a pasta da categoria. Ficam onde estão as pastas, os apps
+    soltos da primeira página que eram dela (a padrão, a antiga ou postos ali pelo usuário), os que o usuário
+    arrastou ('fixos') e os sem categoria. Devolve quantos apps foram para pastas; rodar de novo não muda nada."""
+    fixos = set(org.get('fixos', []))
+    grupos, movidos = {}, 0
+    paginas = [list(p) for p in org['paginas']]
+    for pi, p in enumerate(paginas):
+        for it in list(p):
+            if not isinstance(it, str) or it not in apps or it in fixos:
+                continue
+            if pi == 0 and (it in PRIMEIRA or it in PRIMEIRA_ANTIGA):
+                continue
+            c = categoria(it, apps[it])
+            if c:
+                p.remove(it)
+                grupos.setdefault(c, []).append(it)
+                movidos += 1
+    if movidos:
+        distribuir(paginas, grupos, apps)
+        org['paginas'] = cascata(paginas)
+    return movidos
 
 
 # apps nossos que substituem outros: entram no lugar do antigo, sem ponto azul
@@ -189,7 +342,9 @@ SUBSTITUTOS = {'org.kde.okular.desktop': 'macbook-previa.desktop', 'org.kde.elis
 
 
 def sincronizar(org, apps):
-    """Tira o que foi desinstalado, põe os apps novos no fim (com o ponto azul). Devolve True se mudou."""
+    """Tira o que foi desinstalado e põe os apps novos (com o ponto azul) na pasta da categoria, criada no fim se
+    faltar; os da primeira página padrão vão para ela se houver lugar, e os sem categoria vão para o fim.
+    Devolve True se mudou."""
     mudou = False
     presentes = set()
     ja = {a for p in org['paginas'] for it in p for a in ([it] if isinstance(it, str) else it['apps'])}
@@ -219,7 +374,7 @@ def sincronizar(org, apps):
                 mudou |= len(dentro) != len(it['apps'])
                 presentes.update(dentro)
                 it['apps'] = dentro
-                if len(dentro) > 1:
+                if len(dentro) > 1 or (dentro and it.get('cat')):   # pasta de categoria pode ter um app só
                     nova.append(it)
                 elif dentro:
                     nova.append(dentro[0])
@@ -227,10 +382,20 @@ def sincronizar(org, apps):
                 else:
                     mudou = True
         paginas.append(nova)
-    novos = sorted((i for i in apps if i not in presentes), key=lambda i: sem_acento(apps[i]['nome']))
+    novos = por_nome((i for i in apps if i not in presentes), apps)
     if novos:
         mudou = True
-        paginas[-1:] = [paginas[-1] + novos] if paginas else [novos]
+        paginas = paginas or [[]]
+        grupos = {}
+        for i in novos:
+            c = categoria(i, apps[i])
+            if c:
+                grupos.setdefault(c, []).append(i)
+            elif i in PRIMEIRA and len(paginas[0]) < POR_PAGINA:
+                paginas[0].append(i)
+            else:
+                paginas[-1].append(i)
+        distribuir(paginas, grupos, apps)
         org['novos'] = sorted(set(org.get('novos', [])) | set(novos))
     org['novos'] = [i for i in org.get('novos', []) if i in apps]
     org['paginas'] = cascata(paginas)
@@ -295,7 +460,7 @@ class Tarefa(QThread):
 # ---------------------------------------------------------------- tela
 class CampoBusca(QLineEdit):
     """Busca centralizada como no Launchpad. O Qt 5 esconde o placeholder de um campo centralizado enquanto ele tem
-    o foco (e a Colheita abre com o foco na busca): aqui o "Buscar" é desenhado sempre que o campo está vazio."""
+    o foco (e os Apps abrem com o foco na busca): aqui o "Buscar" é desenhado sempre que o campo está vazio."""
 
     def paintEvent(self, e):
         super().paintEvent(e)
@@ -305,6 +470,107 @@ class CampoBusca(QLineEdit):
         p.setPen(QColor(255, 255, 255, 140))
         p.setFont(self.font())
         p.drawText(self.rect(), Qt.AlignCenter, self.placeholderText())
+        p.end()
+
+
+class Alerta(QWidget):
+    """Alerta pequeno no estilo do macOS Tahoe, desenhado dentro dos próprios Apps (a janela fica por cima de
+    tudo, então um diálogo separado ficaria escondido): ícone, título, texto e dois botões lado a lado."""
+    LARG = 280
+
+    def __init__(self, pai):
+        super().__init__(pai)
+        self.hide()
+        self.fn = None
+        self.titulo = self.texto = ''
+        estilo = ('QPushButton{{background:{};color:white;border:none;border-radius:9px;font-size:13px;'
+                  'padding:5px 0;}} QPushButton:pressed{{background:{};}}')
+        self.cancelar = QPushButton('Cancelar', self)
+        self.cancelar.setStyleSheet(estilo.format('rgba(255,255,255,40)', 'rgba(255,255,255,70)'))
+        self.ok = QPushButton('OK', self)
+        self.ok.setStyleSheet(estilo.format('#0a84ff', '#0a6fe0'))
+        for b in (self.cancelar, self.ok):
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.StrongFocus)
+        self.cancelar.clicked.connect(self.fechar)
+        self.ok.clicked.connect(self._confirmou)
+
+    def pedir(self, titulo, texto, botao, fn):
+        self.titulo, self.texto, self.fn = titulo, texto, fn
+        self.ok.setText(botao)
+        self.setGeometry(self.parentWidget().rect())
+        self._posicionar()
+        self.show()
+        self.raise_()
+        self.ok.setFocus()
+
+    def caixa(self):
+        f = QFont(self.font())
+        f.setPixelSize(12)
+        alt_texto = QFontMetrics(f).boundingRect(0, 0, self.LARG - 40, 400, Qt.TextWordWrap, self.texto).height()
+        h = 20 + 56 + 14 + 20 + 8 + alt_texto + 20 + 30 + 18
+        return QRectF((self.width() - self.LARG) / 2, (self.height() - h) / 2 - 40, self.LARG, h)
+
+    def _posicionar(self):
+        r = self.caixa()
+        larg = (self.LARG - 16 * 2 - 10) / 2
+        y = int(r.bottom() - 18 - 30)
+        self.cancelar.setGeometry(int(r.left() + 16), y, int(larg), 30)
+        self.ok.setGeometry(int(r.left() + 16 + larg + 10), y, int(larg), 30)
+
+    def resizeEvent(self, e):
+        self._posicionar()
+
+    def fechar(self):
+        self.hide()
+        self.fn = None
+        pai = self.parentWidget()
+        if pai is not None and pai.isVisible():
+            pai.busca.setFocus()
+
+    def _confirmou(self):
+        fn = self.fn
+        self.fechar()
+        if fn:
+            fn()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.fechar()
+        elif e.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self._confirmou()
+
+    def mousePressEvent(self, e):
+        e.accept()                       # modal: o clique fora da caixa não chega à grade
+
+    def mouseReleaseEvent(self, e):
+        e.accept()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.fillRect(self.rect(), QColor(0, 0, 0, 70))
+        r = self.caixa()
+        caminho = QPainterPath()
+        caminho.addRoundedRect(r, 18, 18)
+        p.fillPath(caminho, QColor(44, 44, 48, 245))
+        p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+        p.drawPath(caminho)
+        ic = QIcon.fromTheme('macbook-launchpad', QIcon.fromTheme('view-app-grid'))
+        p.drawPixmap(QRectF(r.center().x() - 28, r.top() + 20, 56, 56).toRect(), ic.pixmap(56, 56))
+        f = QFont(self.font())
+        f.setPixelSize(13)
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(Qt.white)
+        y = r.top() + 20 + 56 + 14
+        p.drawText(QRectF(r.left() + 16, y, r.width() - 32, 20), Qt.AlignCenter, self.titulo)
+        f.setBold(False)
+        f.setPixelSize(12)
+        p.setFont(f)
+        p.setPen(QColor(255, 255, 255, 190))
+        p.drawText(QRectF(r.left() + 20, y + 28, r.width() - 40, r.bottom() - 18 - 30 - 20 - (y + 28)),
+                   Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.texto)
         p.end()
 
 
@@ -350,6 +616,7 @@ class Launchpad(QWidget):
         self.titulo_pasta.editingFinished.connect(self._renomeou_pasta)
         self.titulo_pasta.installEventFilter(self)
         self.titulo_pasta.hide()
+        self.alerta = Alerta(self)
 
         self.relogio = QTimer(self)        # anima posições, tremor e o arrastar até a borda
         self.relogio.setInterval(16)
@@ -395,6 +662,7 @@ class Launchpad(QWidget):
         self.busca.blockSignals(False)
         self.pasta, self.editando, self.arrasto, self.sel = None, False, None, -1
         self.titulo_pasta.hide()
+        self.alerta.fechar()
         self.pagina, self.offset, self.vis = 0, 0.0, {}
         self.setGeometry(g)
         self.fechando = False
@@ -441,6 +709,8 @@ class Launchpad(QWidget):
 
     def resizeEvent(self, e):
         self._posicionar_widgets()
+        if self.alerta.isVisible():
+            self.alerta.setGeometry(self.rect())
 
     def medidas(self):
         W, H = self.width(), self.height()
@@ -573,7 +843,8 @@ class Launchpad(QWidget):
         f.setPixelSize(12)
         p.setFont(f)
         fm = QFontMetrics(f)
-        novo = isinstance(item, str) and item in self.org.get('novos', [])
+        novos = self.org.get('novos', [])
+        novo = item in novos if isinstance(item, str) else any(x in novos for x in item.get('apps', []))
         largura = cel.width() - 16 - (12 if novo else 0)
         texto = fm.elidedText(nome, Qt.ElideRight, int(largura))
         tw = fm.horizontalAdvance(texto)
@@ -818,11 +1089,11 @@ class Launchpad(QWidget):
         self.update()
 
     def _dissolver(self, f):
-        """Pasta com um app só vira o app; vazia some (como no Mac)."""
+        """Pasta com um app só vira o app; vazia some (como no Mac). A de categoria pode ficar com um só."""
         for p in self.org['paginas']:
             for i, it in enumerate(p):
                 if it is f:
-                    if len(f['apps']) == 1:
+                    if len(f['apps']) == 1 and not f.get('cat'):
                         p[i] = f['apps'][0]
                     elif not f['apps']:
                         p.pop(i)
@@ -918,6 +1189,56 @@ class Launchpad(QWidget):
 
     def avisar(self, texto):
         QMessageBox.information(self, marca.nome('launchpad'), texto)
+
+    # ---------------------------------------------------------- organizar
+    def menu_organizar(self, pos_global):
+        """Botão direito no vazio: organizar por categorias ou voltar à organização padrão."""
+        m = macmenu.Menu('', self) if macmenu else QMenu(self)
+        if macmenu:
+            m.item('Organizar por Categorias', self.pedir_organizar)
+            m.separador()
+            m.item('Restaurar Organização Padrão…', self.pedir_restaurar)
+            m.mostrar(pos_global)
+        else:
+            m.addAction('Organizar por Categorias', self.pedir_organizar)
+            m.addSeparator()
+            m.addAction('Restaurar Organização Padrão…', self.pedir_restaurar)
+            m.exec_(pos_global)
+
+    def pedir_organizar(self):
+        self._sair_edicao()
+        self.alerta.pedir('Organizar por Categorias?',
+                          'Os apps soltos vão para pastas como Produtividade e Finanças, Criatividade e Utilitários. '
+                          'As suas pastas e os apps da primeira página ficam onde estão.',
+                          'Organizar', self.organizar)
+
+    def pedir_restaurar(self):
+        self._sair_edicao()
+        self.alerta.pedir('Restaurar a organização padrão?',
+                          'Todas as páginas e pastas voltam a ser como no início. As pastas que você criou serão '
+                          'desfeitas.', 'Restaurar', self.restaurar)
+
+    def organizar(self):
+        n = organizar_por_categorias(self.org, self.apps)
+        if n:
+            salvar_org(self.org)
+        self.vis = {}
+        self.ir_pagina(min(self.pagina, len(self.org['paginas']) - 1), animar=False)
+        self.update()
+        return n
+
+    def restaurar(self):
+        self.org = organizacao_padrao(self.apps)
+        salvar_org(self.org)
+        self.vis = {}
+        self.ir_pagina(0, animar=False)
+        self.update()
+
+    def contextMenuEvent(self, e):
+        if self.buscando() or self.pasta is not None or self.arrasto or self.alerta.isVisible():
+            return
+        if self.item_sob(QPointF(e.pos())) is None:
+            self.menu_organizar(e.globalPos())
 
     # ---------------------------------------------------------- mouse
     def item_sob(self, pos):
@@ -1153,6 +1474,8 @@ class Launchpad(QWidget):
         while len(pags) <= p:
             pags.append([])
         pags[p].insert(min(i, len(pags[p])), a['item'])
+        if isinstance(a['item'], str):          # posto ali pelo usuário: o "Organizar por Categorias" respeita
+            self.org['fixos'] = sorted(set(self.org.get('fixos', [])) | {a['item']})
         self.org['paginas'] = cascata(pags)
         salvar_org(self.org)
         self.pagina = min(self.pagina, len(self.org['paginas']) - 1)
@@ -1250,6 +1573,15 @@ def main():
         except OSError:
             pass
         print(marca.texto('Organização {do:launchpad} restaurada.'))
+        return
+    if '--organizar-categorias' in sys.argv:   # os apps soltos vão para as pastas de categoria
+        apps = aplicativos()
+        org = carregar_org(apps)
+        n = organizar_por_categorias(org, apps)
+        if n:
+            salvar_org(org)
+        print(f'{n} app{"s" if n != 1 else ""} organizado{"s" if n != 1 else ""} em pastas por categoria.'
+              if n else 'Os apps já estão organizados por categoria.')
         return
     residente = '--residente' in sys.argv
     s = QLocalSocket()

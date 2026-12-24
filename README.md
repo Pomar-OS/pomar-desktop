@@ -10,8 +10,8 @@ Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jei
 
 ## O que faz
 
-- Menu da pera: Sobre Este Pomar, Ajustes do Sistema, Feira, Forçar Encerrar, Repouso, Reiniciar, Desligar, Bloquear Tela e Encerrar Sessão
-- Barra enxuta: cofre (opcional), Wi-Fi, Farol, Central de Controle e relógio, sem a setinha
+- Menu da pera: Sobre Este Pomar, Ajustes do Sistema, Loja, Forçar Encerrar, Repouso, Reiniciar, Desligar, Bloquear Tela e Encerrar Sessão
+- Barra enxuta: cofre (opcional), Wi-Fi, Busca, Central de Controle e relógio, sem a setinha
 - Sobre Este Pomar com o modelo, processador, gráficos, memória e disco de verdade
 - Forçar Encerrar (⌥⌘Esc)
 - Ajustes ▸ Aparência: claro, escuro, ícones e widgets Padrão, Escuro, Transparente ou Tingido, cor das pastas, tamanho dos ícones da barra lateral e Reduzir transparência

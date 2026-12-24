@@ -7,7 +7,7 @@ de hoje); aplicar um por vez com `git apply scripts/remote/arquivos/estilo/integ
 ## 1. Etapa de instalação
 
 Em `75-macos.sh`, depois de instalar os apps do macOS (o módulo `pomar_estilo` precisa existir antes de abrir a
-Central, a Colheita e o Celeiro com as mudanças abaixo; sem ele os apps continuam como hoje):
+Central, os Apps e os Arquivos com as mudanças abaixo; sem ele os apps continuam como hoje):
 
 ```bash
 # Estilo dos ícones (Padrão/Escuro/Transparente/Tingido), cor das pastas e Reduzir transparência
@@ -48,11 +48,11 @@ captura no relatório do recurso.
 |---|---|---|
 | `central/central.py` | `integrar/central.diff` | `cores()` passa por `pomar_estilo.opacas()` (fundo opaco) |
 | `notificacoes/notificacoes.py` | `integrar/notificacoes.diff` | idem, para `fundo`, `cartao`, `pilha` e `botao` |
-| `macos/launchpad.py` (Colheita) | `integrar/launchpad.diff` | com Reduzir transparência, fundo liso no lugar da mesa desfocada (grade e pasta aberta) |
-| `finder/arquivos.py` (Celeiro) | `integrar/arquivos.diff` | ícones da barra lateral no tamanho escolhido (16/18/24; 18 é o de hoje) |
+| `macos/launchpad.py` (Apps) | `integrar/launchpad.diff` | com Reduzir transparência, fundo liso no lugar da mesa desfocada (grade e pasta aberta) |
+| `finder/arquivos.py` (Arquivos) | `integrar/arquivos.diff` | ícones da barra lateral no tamanho escolhido (16/18/24; 18 é o de hoje) |
 
 Todos com `try: import pomar_estilo / except ImportError` (sem o pacote, nada muda). Testes dos apps, na VM, com o
-diff aplicado numa cópia: Central 14/14 OK; Notificações 22/22 OK; Colheita 14/19 e Celeiro 60/72 — **as mesmas
+diff aplicado numa cópia: Central 14/14 OK; Notificações 22/22 OK; Apps 14/19 e Arquivos 60/72 — **as mesmas
 falhas da árvore sem o diff** (conferido rodando os dois; são de trabalho em andamento de outros recursos).
 
 O plasmoide da barra superior e o menu da pera (QML no Plasma) ficam opacos sozinhos: sem o efeito Desfoque, o
@@ -79,7 +79,7 @@ command -v macbook-estilo >/dev/null && macbook-estilo estado | grep -q '^modo='
 
 | Decisão | Motivo |
 |---|---|
-| Estilos de ícones (Escuro/Transparente/Tingido) como um tema derivado em PNG no usuário (`Pomar-Estilo-<modo>`, herda o MacTahoe do modo), só com os ícones da Dock, da Colheita, dos apps do projeto e das pastas | Não toca no tema instalado (nem na troca de ícones da marca, que continua valendo e é lida como fonte); o QtSvg não faz filtros SVG, então a transformação é por pixels; poucos ícones = segundos no Mac de 2011 |
+| Estilos de ícones (Escuro/Transparente/Tingido) como um tema derivado em PNG no usuário (`Pomar-Estilo-<modo>`, herda o MacTahoe do modo), só com os ícones da Dock, dos Apps, dos apps do projeto e das pastas | Não toca no tema instalado (nem na troca de ícones da marca, que continua valendo e é lida como fonte); o QtSvg não faz filtros SVG, então a transformação é por pixels; poucos ícones = segundos no Mac de 2011 |
 | Transformação por pixels com numpy (placa achada por um anel a 14% da borda; Escuro inverte o brilho dos neutros ou troca a cor da placa pelo grafite) | Aproxima o que a Apple faz com ícones em camadas, sem desenhar cada ícone de novo; numpy deixa 600 ícones em ~6 s (1 s do cache) |
 | Cache por arquivo de origem + mtime + parâmetros | Trocar de modo ou de cor de novo é instantâneo; tema ou marca atualizados refazem só o que mudou |
 | Cor das pastas pela `AccentColor` do kdeglobals (o padrão do Plasma 5.27); destaque azul = pasta original | O projeto não tinha uma cor de destaque própria gravada; é a chave que o Plasma e os apps KDE já usam |

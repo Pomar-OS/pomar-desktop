@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Colheita (residente)
+Name=Apps (residente)
 X-Pomar-Nome={launchpad} (residente)
 Exec=macbook-launchpad --residente
 NoDisplay=true

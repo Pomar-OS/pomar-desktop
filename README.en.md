@@ -10,8 +10,8 @@ Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the M
 
 ## What it does
 
-- Pear menu: Sobre Este Pomar (About This Pomar), System Settings, Feira, Force Quit, Sleep, Restart, Shut Down, Lock Screen and Log Out
-- A clean menu bar: vault (optional), Wi-Fi, Farol, Control Center and clock, without the overflow arrow
+- Pear menu: Sobre Este Pomar (About This Pomar), System Settings, Store (Loja), Force Quit, Sleep, Restart, Shut Down, Lock Screen and Log Out
+- A clean menu bar: vault (optional), Wi-Fi, Search (Busca), Control Center and clock, without the overflow arrow
 - Sobre Este Pomar shows the real model, processor, graphics, memory and disk
 - Force Quit (⌥⌘Esc)
 - Settings ▸ Appearance: light, dark, Default, Dark, Clear or Tinted icons and widgets, folder color, sidebar icon size and Reduce transparency

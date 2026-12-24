@@ -15,7 +15,7 @@ Uso:
 
 Tudo passa pelo script do Plasma (org.kde.PlasmaShell.evaluateScript): bandeja (shownItems/hiddenItems; o item
 escondido continua carregado, então as teclas de volume e os avisos seguem funcionando), bateria (showPercentage),
-os widgets do Farol, da Central de Controle e do relógio (tirados e postos de novo na ordem do macOS) e as opções
+os widgets da Busca, da Central de Controle e do relógio (tirados e postos de novo na ordem do macOS) e as opções
 do relógio br.projeto.notificacoes (config/main.xml dele).
 
 Ambiente (testes): MACBOOK_BARRA_PLASMA (arquivo onde gravar o script do Plasma em vez de rodá-lo).
@@ -123,7 +123,7 @@ if (!p) { print("sem-barra"); } else {
             b.writeConfig("showPercentage", C.porcentagem);
         });
     }
-    // Farol, Central de Controle e relógio: se mudou o conjunto ou a ordem, tira os três e põe de novo.
+    // Busca, Central de Controle e relógio: se mudou o conjunto ou a ordem, tira os três e põe de novo.
     // No Plasma 5.27, addWidget(tipo, x, y) com x no fim da barra põe o widget logo depois da bandeja (sem x,
     // iria para o começo): por isso entram de trás para frente.
     var atuais = p.widgets().filter(function (w) { return C.grupo.indexOf(w.type) >= 0; });

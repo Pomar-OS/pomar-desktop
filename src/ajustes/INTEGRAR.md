@@ -30,7 +30,7 @@ Pacotes: o `instalar.sh` pede `python3-dbus python3-gi python3-pyqt5 qml-module-
 qml-module-qtgraphicaleffects qml-module-qtquick-dialogs accountsservice x11-xserver-utils` (já estão na imagem
 do Ubuntu com Plasma; o apt só confere). Compila em `$DADOS/build-kcm-ajustes` (~1 min no Mac de 2011).
 
-A marca não precisa de nada: os nomes visíveis (Panorama/Mission Control, Colheita/Launchpad, Farol/Spotlight) vêm
+A marca não precisa de nada: os nomes visíveis (Janelas/Mission Control, Apps/Launchpad, Busca/Spotlight) vêm
 de `comum/marca.py` na hora.
 
 ## 2. Mudanças em apps compartilhados (já feitas, testadas)
@@ -135,11 +135,11 @@ São módulos dos Ajustes, sem app na Dock. Se entrarem na lista, como um pacote
          fontes=['ajustes'], bin='macbook-cantos', imagens=['cantos-ativos', 'night-shift', 'barra-de-menus', 'foto-do-usuario'],
          resumo='Quatro painéis dos Ajustes como no macOS: Cantos Ativos, Night Shift, Barra de Menus e Foto do Usuário.',
          resumo_en='Four Settings panes like on macOS: Hot Corners, Night Shift, Menu Bar and User Picture.',
-         itens=['Cantos Ativos: uma ação em cada canto da tela (Panorama, Janelas do Aplicativo, Mesa, Central de Notificações, Colheita, Protetor de Tela, Desligar Tela, Bloquear Tela)',
+         itens=['Cantos Ativos: uma ação em cada canto da tela (Janelas, Janelas do Aplicativo, Mesa, Central de Notificações, Apps, Protetor de Tela, Desligar Tela, Bloquear Tela)',
                 'Segurar ⌘, ⌥, ⌃ ou ⇧ ao escolher a ação faz o canto exigir a tecla, como no Mac',
                 'Night Shift: Desligado, Personalizado (de/a) ou do pôr ao nascer do sol, Ativar Até Amanhã e a temperatura com prévia',
                 'Botão do Night Shift na Central de Controle',
-                'Barra de Menus: Wi-Fi, Bluetooth, Som, Bateria (com porcentagem), Menu de Entrada, Farol, Central de Controle e Relógio',
+                'Barra de Menus: Wi-Fi, Bluetooth, Som, Bateria (com porcentagem), Menu de Entrada, Busca, Central de Controle e Relógio',
                 'Ocultar e mostrar a barra de menus automaticamente',
                 'Relógio digital ou analógico, data, dia da semana, 24 horas, AM/PM, segundos e separadores piscando',
                 'Foto do Usuário: 16 imagens prontas do pomar, câmera ou um arquivo, com recorte e zoom no círculo; vale também na tela de login'],
