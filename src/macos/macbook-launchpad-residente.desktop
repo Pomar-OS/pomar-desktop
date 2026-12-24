@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Colheita (residente)
+X-Pomar-Nome={launchpad} (residente)
+Exec=macbook-launchpad --residente
+NoDisplay=true
+X-KDE-autostart-phase=2

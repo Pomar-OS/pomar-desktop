@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Pastas pessoais em português, com os mesmos nomes da barra lateral do Arquivos (como o Finder em pt-BR).
+# Move o conteúdo das pastas em inglês (nunca sobrescreve) e só apaga as que ficarem vazias.
+set -uo pipefail
+cd "$HOME" || exit 1
+declare -A NOVO=([DESKTOP]=Mesa [DOCUMENTS]=Documentos [DOWNLOAD]=Downloads [PICTURES]=Imagens
+                 [MUSIC]=Música [VIDEOS]=Vídeos [PUBLICSHARE]=Público [TEMPLATES]=Modelos)
+F=$HOME/.config/user-dirs.dirs
+for k in "${!NOVO[@]}"; do
+  atual=$(sed -n "s|^XDG_${k}_DIR=\"\\\$HOME/\\(.*\\)\"|\\1|p" "$F" 2>/dev/null)
+  novo=${NOVO[$k]}
+  mkdir -p "$novo"
+  if [ -n "$atual" ] && [ "$atual" != "$novo" ] && [ -d "$atual" ]; then
+    # conteúdo vai para o nome novo sem sobrescrever nada
+    find "$atual" -mindepth 1 -maxdepth 1 -exec mv -n -t "$novo" {} + 2>/dev/null
+    rm -f "$atual/.directory"
+    rmdir "$atual" 2>/dev/null || echo "AVISO: $atual não ficou vazia; conferir à mão" >&2
+  fi
+  xdg-user-dirs-update --set "$k" "$HOME/$novo"
+done
+echo pt_BR > "$HOME/.config/user-dirs.locale"   # o xdg-user-dirs não volta a pedir os nomes em inglês

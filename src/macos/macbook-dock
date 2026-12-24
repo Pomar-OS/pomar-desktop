@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Ajustes da dock (plank) e do efeito de minimizar, como em "Mesa e Dock" do macOS.
+# Uso: macbook-dock estado | tamanho 32..96 | ampliacao sim|nao | ampliacao-nivel 110..200
+#      | posicao bottom|left|right | ocultar sim|nao | efeito genio|escala | padrao
+set -uo pipefail
+export PATH=$PATH:/usr/lib/qt5/bin
+D=net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/
+g(){ gsettings get $D "$1" | tr -d "'"; }
+s(){ gsettings set $D "$1" "$2"; }
+num(){ [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge "$2" ] && [ "$1" -le "$3" ] || { echo "valor fora de $2..$3" >&2; exit 2; }; }
+efeito(){  # Gênio = magiclamp, Escala = kwin4_effect_squash (os dois do KWin 5.27)
+  local liga=$1 desliga=$2
+  kwriteconfig5 --file kwinrc --group Plugins --key "${liga}Enabled" true
+  kwriteconfig5 --file kwinrc --group Plugins --key "${desliga}Enabled" false
+  qdbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "$desliga" >/dev/null 2>&1
+  qdbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect "$liga" >/dev/null 2>&1
+  qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1; true
+}
+case "${1:-estado}" in
+  estado)
+    e=escala; [ "$(kreadconfig5 --file kwinrc --group Plugins --key magiclampEnabled)" = true ] && e=genio
+    echo "tamanho=$(g icon-size)"; echo "ampliacao=$(g zoom-enabled)"; echo "ampliacao-nivel=$(g zoom-percent)"
+    echo "posicao=$(g position)"; [ "$(g hide-mode)" = auto ] && echo ocultar=true || echo ocultar=false
+    echo "efeito=$e";;
+  tamanho) num "${2:-}" 32 96; s icon-size "$2";;
+  ampliacao) s zoom-enabled "$([ "${2:-}" = sim ] && echo true || echo false)";;
+  ampliacao-nivel) num "${2:-}" 110 200; s zoom-percent "$2";;
+  posicao) case "${2:-}" in bottom|left|right) s position "$2";; *) exit 2;; esac;;
+  ocultar) s hide-mode "$([ "${2:-}" = sim ] && echo auto || echo none)";;
+  efeito) case "${2:-}" in genio) efeito magiclamp kwin4_effect_squash;; escala) efeito kwin4_effect_squash magiclamp;; *) exit 2;; esac;;
+  padrao)  # tamanho, ampliação, posição e os atalhos originais
+    s icon-size 48; s zoom-enabled true; s zoom-percent 150; s position bottom; s hide-mode none; efeito magiclamp kwin4_effect_squash
+    MACBOOK_DOCK_PADRAO=1 /usr/local/bin/macbook-layout >/dev/null;;
+  *) echo "uso: macbook-dock estado|tamanho|ampliacao|ampliacao-nivel|posicao|ocultar|efeito|padrao" >&2; exit 2;;
+esac

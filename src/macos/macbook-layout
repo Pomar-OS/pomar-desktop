@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Monta a barra superior (menu do sistema, menu do app, ícones, busca, relógio) e a dock.
+# Chamado no primeiro login (macbook-sessao) e por "macbook-aparencia restaurar".
+set -uo pipefail
+export PATH=$PATH:/usr/lib/qt5/bin
+# Componentes da sessão sobem como serviço do usuário (systemd --user): assim o polkit
+# os trata como sessão local ativa mesmo se este script rodar via SSH (senão o Wi-Fi,
+# o Discover etc. recebem "Not authorized"). Fallback: setsid.
+# Reinicia um programa da sessão num serviço próprio. Encerra só o processo principal: o plank abre os apps
+# como filhos (mesmo cgroup), e um "systemctl stop" os fecharia junto; se quem chama foi aberto pela dock,
+# o stop ainda esperaria por si mesmo e travaria. KillMode=process mantém os filhos vivos nas próximas vezes.
+# O serviço antigo fica carregado enquanto os apps sobreviventes estiverem nele: cada início ganha um nome
+# novo (macbook-plank-<hora>), e o encerramento vale para todos os do mesmo programa.
+na_sessao(){ local u="macbook-${1##*/}" x
+  for x in $(systemctl --user list-units --plain --no-legend --state=active,activating "$u.service" "$u-*.service" | awk '{print $1}'); do
+    systemctl --user kill --kill-whom=main -s TERM "$x" 2>/dev/null
+  done
+  for _ in $(seq 30); do systemctl --user list-units --plain --no-legend --state=active "$u.service" "$u-*.service" | grep -q . || break; sleep 0.1; done
+  systemd-run --user --collect --quiet -u "$u-$(date +%s%N | cut -c1-13)" -p KillMode=process -E PATH -E LANG "$@" >/dev/null 2>&1 9>&- < /dev/null \
+    || (setsid "$@" >/dev/null 2>&1 < /dev/null 9>&- &); }
+pl(){ qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$1"; }
+for _ in $(seq 60); do pl 'print(panels().length)' 2>/dev/null | grep -q '^[0-9]' && break; sleep 1; done
+modo=$(cat "$HOME/.config/macbook-aparencia" 2>/dev/null || echo claro)
+[ "$modo" = escuro ] && V=Dark || V=Light
+fundo=/usr/share/wallpapers/MacTahoe-$V/contents/images/3840x2160.jpeg
+[ ! -f "$HOME/.config/macbook-fundo" ] || fundo=$(cat "$HOME/.config/macbook-fundo")
+# Escudo do cofre na barra só se o plasmoide estiver instalado (cofre configurado; ver 75-macos e 77-cofre)
+COFRE=0; [ ! -d /usr/share/plasma/plasmoids/br.projeto.cofre ] || COFRE=1
+R=$(pl '
+  locked = false;
+  panels().forEach(function(p){ p.remove(); });
+  var p = new Panel; p.location = "top"; p.height = 26;
+  p.addWidget("br.projeto.menumaca");
+  p.addWidget("org.kde.plasma.appmenu");
+  p.addWidget("org.kde.plasma.panelspacer");
+  if ('"$COFRE"') p.addWidget("br.projeto.cofre");   // Bitwarden em escudo monocromático (o original vai para a setinha)
+  var st = p.addWidget("org.kde.plasma.systemtray");
+  var sc = desktopById(st.readConfig("SystrayContainmentId"));
+  // Como no macOS, na bandeja só o Wi-Fi (e a bateria, quando houver; sem bateria ela some sozinha).
+  // Bluetooth, som e "manter acordado" estão na Central de Controle. Os escondidos seguem carregados (o sino
+  // mostra os balões, o volume atende às teclas, o copiar-e-colar guarda o histórico)
+  // e a setinha não aparece (macbook-bandeja-sem-seta). O Bitwarden aparece como o escudo br.projeto.cofre.
+  if (sc) { sc.currentConfigGroup = ["General"]; sc.writeConfig("shownItems", ["org.kde.plasma.networkmanagement"]);
+            sc.writeConfig("hiddenItems", ["org.kde.plasma.notifications", "org.kde.plasma.clipboard",
+              "org.kde.plasma.bluetooth", "org.kde.plasma.volume", "org.kde.plasma.mediacontroller",
+              "org.kde.plasma.devicenotifier", "org.kde.plasma.nightcolorcontrol", "org.kde.kscreen",
+              "org.kde.plasma.keyboardlayout", "org.kde.plasma.keyboardindicator", "org.kde.plasma.manage-inputmethod",
+              "Bitwarden_status_icon_1"]); }
+  p.addWidget("org.kde.milou");
+  p.addWidget("br.projeto.central");       // Central de Controle, entre a busca e o relógio
+  p.addWidget("br.projeto.notificacoes");  // data e hora; o clique abre a Central de Notificações
+  desktops().forEach(function(d){
+    d.wallpaperPlugin = "org.kde.image";
+    d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+    d.writeConfig("Image", "file://'"$fundo"'");
+  });
+  print("pronto");' 2>&1)
+D=net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/
+gsettings set $D theme "MacTahoe-$V"
+gsettings set $D icon-size 48
+gsettings set $D zoom-enabled true
+gsettings set $D zoom-percent 150
+gsettings set $D hide-mode none
+gsettings set $D position bottom
+gsettings set $D pinned-only false
+gsettings set $D lock-items false   # arrastar para fora remove, arrastar para dentro adiciona (como no Mac)
+# Dock: só se ficou vazia por defeito recria a lista padrão (o que o usuário tirou de propósito fica fora)
+L=$HOME/.config/plank/dock1/launchers; mkdir -p "$L"
+if [ "$(ls "$L" | grep -vc lixeira)" -lt 1 ] || [ "${MACBOOK_DOCK_PADRAO:-}" = 1 ]; then
+  rm -f "$L"/*.dockitem; n=0
+  for a in arquivos macbook-launchpad google-chrome youtube firefox firefox_firefox macbook-musica vlc macbook-previa macbook-fotos \
+           org.kde.okular libreoffice-startcenter org.kde.kate org.kde.kcalc org.kde.konsole macbook-loja systemsettings; do
+    for d in /usr/local/share/applications /usr/share/applications /var/lib/snapd/desktop/applications; do
+      [ -f "$d/$a.desktop" ] || continue
+      n=$((n+1)); printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$d/$a.desktop" > "$L/$(printf %02d $n)-$a.dockitem"
+      break
+    done
+  done
+  printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$L/99-lixeira.dockitem"
+fi
+# O plank aberto reescreve dock-items ao ver um item novo: fecha, ordena e reabre
+rodando=; pgrep -u "$(id -u)" -x plank >/dev/null && { rodando=1; pkill -u "$(id -u)" -x plank; sleep 1; }
+itens=$(cd ~/.config/plank/dock1/launchers && ls | sed "s/.*/'&'/" | paste -sd,)
+gsettings set $D dock-items "[$itens]"
+[ -z "$rodando" ] || na_sessao plank
+gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:'
+case "$R" in *pronto*) exit 0;; *) echo "Falha no layout: $R" >&2; exit 1;; esac

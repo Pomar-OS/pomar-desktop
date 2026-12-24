@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Aparência no estilo macOS, aplicada por inteiro e sempre coerente.
+# Uso: macbook-aparencia claro | escuro | alternar | estado | efeitos leve|medio|completo | restaurar
+# Troca TUDO junto: Plasma, cores, Kvantum, ícones, cursor, decoração das janelas, GTK, dock e fundo.
+# Nunca use "Tema global" do KDE para isso: ele troca só parte e mistura os modos.
+set -uo pipefail
+export PATH=$PATH:/usr/lib/qt5/bin:/usr/lib/x86_64-linux-gnu/libexec
+EST=$HOME/.config/macbook-aparencia
+# Componentes da sessão sobem como serviço do usuário (systemd --user): assim o polkit
+# os trata como sessão local ativa mesmo se este script rodar via SSH (senão o Wi-Fi,
+# o Discover etc. recebem "Not authorized"). Fallback: setsid.
+# Reinicia um programa da sessão num serviço próprio. Encerra só o processo principal: o plank abre os apps
+# como filhos (mesmo cgroup), e um "systemctl stop" os fecharia junto; se quem chama foi aberto pela dock,
+# o stop ainda esperaria por si mesmo e travaria. KillMode=process mantém os filhos vivos nas próximas vezes.
+# O serviço antigo fica carregado enquanto os apps sobreviventes estiverem nele: cada início ganha um nome
+# novo (macbook-plank-<hora>), e o encerramento vale para todos os do mesmo programa.
+na_sessao(){ local u="macbook-${1##*/}" x
+  for x in $(systemctl --user list-units --plain --no-legend --state=active,activating "$u.service" "$u-*.service" | awk '{print $1}'); do
+    systemctl --user kill --kill-whom=main -s TERM "$x" 2>/dev/null
+  done
+  for _ in $(seq 30); do systemctl --user list-units --plain --no-legend --state=active "$u.service" "$u-*.service" | grep -q . || break; sleep 0.1; done
+  systemd-run --user --collect --quiet -u "$u-$(date +%s%N | cut -c1-13)" -p KillMode=process -E PATH -E LANG "$@" >/dev/null 2>&1 9>&- < /dev/null \
+    || (setsid "$@" >/dev/null 2>&1 < /dev/null 9>&- &); }
+kw(){ kwriteconfig5 --file "$1" --group "$2" --key "$3" -- "$4"; }
+estado(){ cat "$EST" 2>/dev/null || echo claro; }
+
+# Uma troca por vez, até o fim: cliques repetidos esperam a anterior (senão os modos se misturam).
+# O módulo "Aparência" acompanha pelo arquivo OCUP e não pode matar a troca no meio.
+case "${1:-}" in claro|escuro|alternar|efeitos|fundo|fundo-padrao|restaurar)
+  R=${XDG_RUNTIME_DIR:-/tmp}; OCUP=$R/macbook-aparencia.ocupado
+  exec 9>"$R/macbook-aparencia.lock"; flock 9
+  touch "$OCUP"; trap 'rm -f "$OCUP"' EXIT; trap '' HUP TERM INT;;
+esac
+
+aplicar(){
+  local modo=$1 V v kv
+  case $modo in
+    claro)  V=Light v=light kv=MacTahoe;;
+    escuro) V=Dark  v=dark  kv=MacTahoeDark;;
+    *) echo "modo inválido: $modo" >&2; return 1;;
+  esac
+  kw kdeglobals KDE LookAndFeelPackage "com.github.vinceliuice.MacTahoe-$V"
+  kw kdeglobals KDE widgetStyle kvantum
+  kw kdeglobals Icons Theme "MacTahoe-$v"
+  mkdir -p "$HOME/.config/Kvantum"; kw Kvantum/kvantum.kvconfig General theme "$kv"
+  plasma-apply-colorscheme "MacTahoe$V" >/dev/null 2>&1 || true
+  plasma-apply-desktoptheme "MacTahoe-$V" >/dev/null 2>&1 || true
+  plasma-apply-cursortheme "MacTahoe-$v" >/dev/null 2>&1 || true
+  plasma-changeicons "MacTahoe-$v" >/dev/null 2>&1 || true
+  # Janelas: fechar, minimizar e zoom à esquerda, como no macOS
+  kw kwinrc org.kde.kdecoration2 library org.kde.kwin.aurorae
+  kw kwinrc org.kde.kdecoration2 theme "__aurorae__svg__MacTahoe-$V"
+  kw kwinrc org.kde.kdecoration2 ButtonsOnLeft XIA
+  kw kwinrc org.kde.kdecoration2 ButtonsOnRight ''
+  kw kwinrc org.kde.kdecoration2 BorderSize None
+  kw kwinrc org.kde.kdecoration2 BorderSizeAuto false
+  # GTK (Chrome, Firefox, LibreOffice)
+  for g in gtk-3.0 gtk-4.0; do
+    mkdir -p "$HOME/.config/$g"
+    kw "$g/settings.ini" Settings gtk-theme-name "MacTahoe-$V"
+    kw "$g/settings.ini" Settings gtk-icon-theme-name "MacTahoe-$v"
+    kw "$g/settings.ini" Settings gtk-cursor-theme-name "MacTahoe-$v"
+    kw "$g/settings.ini" Settings gtk-application-prefer-dark-theme "$([ $modo = escuro ] && echo true || echo false)"
+  done
+  gsettings set org.gnome.desktop.interface gtk-theme "MacTahoe-$V" 2>/dev/null
+  gsettings set org.gnome.desktop.interface icon-theme "MacTahoe-$v" 2>/dev/null
+  gsettings set org.gnome.desktop.interface cursor-theme "MacTahoe-$v" 2>/dev/null
+  gsettings set org.gnome.desktop.interface color-scheme "$([ $modo = escuro ] && echo prefer-dark || echo prefer-light)" 2>/dev/null
+  # Dock e fundo
+  gsettings set net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ theme "MacTahoe-$V" 2>/dev/null
+  local fundo=/usr/share/wallpapers/MacTahoe-$V/contents/images/3840x2160.jpeg
+  [ ! -f "$HOME/.config/macbook-fundo" ] || fundo=$(cat "$HOME/.config/macbook-fundo")
+  [ -f "$fundo" ] && plasma-apply-wallpaperimage "$fundo" >/dev/null 2>&1
+  # A tela de bloqueio tem fundo próprio: acompanha o da mesa
+  [ -f "$fundo" ] && kwriteconfig5 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image \
+    --group General --key Image "file://$fundo"
+  echo "$modo" > "$EST"
+  # Recarrega o que está aberto
+  qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+  qdbus org.kde.KGlobalSettings /KGlobalSettings notifyChange 0 0 >/dev/null 2>&1   # paleta
+  qdbus org.kde.KGlobalSettings /KGlobalSettings notifyChange 2 0 >/dev/null 2>&1   # estilo
+  pkill -u "$(id -u)" -x plank && sleep 1; na_sessao plank
+  echo "Aparência: $modo"
+}
+
+case "${1:-}" in
+  claro|escuro) aplicar "$1";;
+  alternar) [ "$(estado)" = claro ] && aplicar escuro || aplicar claro;;
+  estado) estado;;
+  efeitos) "$HOME/.local/bin/macbook-visual" "${2:?leve|medio|completo}" && echo "$2" > "$HOME/.config/macbook-efeitos";;
+  fundo) [ -f "${2:-}" ] || { echo "arquivo não encontrado" >&2; exit 1; }
+         echo "$2" > "$HOME/.config/macbook-fundo"; plasma-apply-wallpaperimage "$2"
+         kwriteconfig5 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "file://$2";;
+  fundo-padrao) rm -f "$HOME/.config/macbook-fundo"; aplicar "$(estado)";;
+  restaurar)
+    # Volta barra superior, dock e tema ao padrão do projeto (os arquivos pessoais não são tocados).
+    rm -f "$HOME/.config/macbook-fundo" "$HOME/.local/state/macbook-layout-ok"
+    aplicar "$(estado)"
+    /usr/local/bin/macbook-layout && touch "$HOME/.local/state/macbook-layout-ok";;
+  *) echo "Uso: macbook-aparencia claro|escuro|alternar|estado|efeitos NÍVEL|fundo ARQUIVO|fundo-padrao|restaurar" >&2; exit 1;;
+esac

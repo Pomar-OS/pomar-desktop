@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Forçar Encerrar Aplicativos
+Exec=macbook-forcar-encerrar
+Icon=process-stop
+NoDisplay=true

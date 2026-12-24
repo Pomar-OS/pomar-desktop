@@ -1,0 +1,20 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Projeto MacBook A1286"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Ícone do cofre de senhas (Bitwarden) na barra, monocromático como os do macOS",
+        "Icon": "bitwarden",
+        "Id": "br.projeto.cofre",
+        "License": "GPL-2.0+",
+        "Name": "Cofre de Senhas",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-API-Minimum-Version": "2.0",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

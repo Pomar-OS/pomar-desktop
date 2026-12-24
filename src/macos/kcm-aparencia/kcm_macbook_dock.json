@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Description": "Tamanho, ampliação, posição e efeitos da Dock",
+        "Icon": "preferences-desktop-dock",
+        "Id": "kcm_macbook_dock",
+        "Name": "Mesa e Dock"
+    },
+    "X-KDE-Keywords": "dock,plank,tamanho,ampliação,zoom,posição,ocultar,minimizar,gênio,escala,mesa",
+    "X-KDE-System-Settings-Parent-Category": "appearance",
+    "X-KDE-Weight": 2
+}

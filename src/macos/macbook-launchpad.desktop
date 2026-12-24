@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Colheita
+X-Pomar-Nome=launchpad
+Comment=Todos os aplicativos
+Exec=macbook-launchpad
+Icon=macbook-launchpad
+Categories=System;
+StartupNotify=false

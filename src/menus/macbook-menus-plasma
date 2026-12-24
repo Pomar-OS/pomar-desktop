@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Botão direito como no macOS na Mesa e na barra superior do Plasma 5.27. Projeto MacBook A1286.
+
+Copia dois pacotes QML do Plasma para /usr/local/share/plasma/plasmoids (o Plasma procura lá antes de /usr/share)
+e troca só alguns trechos:
+- org.kde.desktopcontainment (a Mesa, org.kde.plasma.folder): o botão direito na área vazia e nos ícones chama
+  macbook-menu-mesa, que mostra o menu do Mac. Em pastas abertas como widget fica o menu do KDE.
+- org.kde.panel (a barra superior): o botão direito que nenhum ícone tratou faz um clique esquerdo no mesmo lugar
+  (abre o menu ou o painel do ícone, como no Mac); na barra vazia não faz nada. No modo de edição fica o do KDE.
+Roda na etapa 75 e depois de cada apt (chamado por macbook-bandeja-sem-seta). Se um trecho mudou numa versão nova
+do Plasma, remove a cópia daquele pacote: volta o original. Uso: macbook-menus-plasma [--remover]
+Depois de mudar, o Plasma precisa reiniciar para ler a cópia nova (o script avisa com a saída 10).
+"""
+import filecmp
+import os
+import shutil
+import sys
+
+ORIG = '/usr/share/plasma/plasmoids'
+DEST = os.environ.get('MACBOOK_PLASMOIDS_DESTINO', '/usr/local/share/plasma/plasmoids')
+if os.environ.get('MACBOOK_PLASMOIDS_ORIGEM'):
+    ORIG = os.environ['MACBOOK_PLASMOIDS_ORIGEM']
+
+MARCA = 'macbook: menu do Mac'
+
+# ---------------------------------------------------------------- Mesa
+MESA_FOLDERVIEW = [
+    # 1) a área vazia da Mesa aceita o botão direito (antes ele ia para o menu do KDE da área de trabalho)
+    ("""                return root.isPopup ? (Qt.LeftButton | Qt.MiddleButton | Qt.BackButton) : Qt.LeftButton;""",
+     """                return root.isPopup ? (Qt.LeftButton | Qt.MiddleButton | Qt.BackButton)
+                    : (root.isContainment ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton); // macbook: menu do Mac"""),
+    # 2) área vazia
+    ("""                if (mouse.buttons & Qt.RightButton) {
+                    clearPressState();
+                    dir.openContextMenu(main, mouse.modifiers);
+                    mouse.accepted = true;
+                }""",
+     """                if (mouse.buttons & Qt.RightButton) {
+                    clearPressState();
+                    if (root.isContainment) {
+                        macMenu.mesa(mouse); // macbook: menu do Mac
+                    } else {
+                        dir.openContextMenu(main, mouse.modifiers);
+                    }
+                    mouse.accepted = true;
+                }"""),
+    # 3) ícone (a seleção já foi feita logo acima)
+    ("""                        clearPressState();
+
+                        dir.openContextMenu(hoveredItem, mouse.modifiers);
+                        mouse.accepted = true;""",
+     """                        clearPressState();
+
+                        if (root.isContainment) {
+                            macMenu.itens(mouse); // macbook: menu do Mac
+                        } else {
+                            dir.openContextMenu(hoveredItem, mouse.modifiers);
+                        }
+                        mouse.accepted = true;"""),
+    # 4) quem chama o macbook-menu-mesa e entende a resposta
+    ("""    MouseEventListener {
+        id: listener
+""",
+     """    // macbook: menu do Mac. O macbook-menu-mesa mostra o menu e faz a ação; o que é da Mesa volta pela saída.
+    PlasmaCore.DataSource {
+        id: macMenu
+        engine: "executable"
+        connectedSources: []
+        property string renomearUrl: ""
+        property int tentativas: 0
+        onNewData: {
+            disconnectSource(sourceName);
+            var linhas = (data["stdout"] || "").split("\\n");
+            for (var i = 0; i < linhas.length; i++) {
+                var l = linhas[i].trim();
+                if (l === "renomear") {
+                    main.rename();
+                } else if (l.indexOf("renomear-url ") === 0) {
+                    renomearUrl = l.substring(13);
+                    tentativas = 0;
+                    macRenomear.restart();
+                }
+            }
+        }
+        // o ícone pode vir como file:/// ou desktop:/, codificado ou não: compara só o nome
+        function nome(u) {
+            var t = String(u);
+            try { t = decodeURIComponent(t); } catch (e) {}
+            return t.substring(t.lastIndexOf("/") + 1);
+        }
+        function aspas(s) { return "'" + String(s).replace(/'/g, "'\\\\''") + "'"; }
+        function chamar(args, mouse) {
+            var x = mouse.screenX !== undefined ? mouse.screenX : main.mapToGlobal(mouse.x, mouse.y).x;
+            var y = mouse.screenY !== undefined ? mouse.screenY : main.mapToGlobal(mouse.x, mouse.y).y;
+            connectSource("macbook-menu-mesa --x " + Math.round(x) + " --y " + Math.round(y) + " --id " + plasmoid.id
+                          + " --t " + Date.now() + " " + args);
+        }
+        function mesa(mouse) {
+            var c = plasmoid.configuration;
+            chamar("--mesa --pasta " + aspas(dir.resolvedUrl) + " --ordem " + c.sortMode + " --tamanho " + c.iconSize
+                   + " --espaco " + c.labelWidth + " --previas " + (c.previews ? 1 : 0), mouse);
+        }
+        function itens(mouse) {
+            // a seleção do clique acabou de mudar: lê depois que o modelo avisar os ícones
+            var m = {x: mouse.x, y: mouse.y, screenX: mouse.screenX, screenY: mouse.screenY};
+            var sob = gridView.hoveredItem;
+            Qt.callLater(function() { itensAgora(m, sob); });
+        }
+        function itensAgora(mouse, sob) {
+            var u = [];
+            for (var i = 0; i < gridView.count; i++) {
+                var it = gridView.itemAtIndex(i);
+                if (it && it.macSelecionado && it.macUrl) {
+                    u.push(aspas(it.macUrl));
+                }
+            }
+            if (u.length === 0 && sob && sob.macUrl) {
+                u.push(aspas(sob.macUrl));
+            }
+            if (u.length > 0) {
+                chamar("--itens " + u.join(" "), mouse);
+            }
+        }
+    }
+    // Pasta nova: espera o ícone aparecer, seleciona e abre o nome para editar, como no Finder
+    Timer {
+        id: macRenomear
+        interval: 250
+        onTriggered: {
+            for (var i = 0; i < gridView.count; i++) {
+                var it = gridView.itemAtIndex(i);
+                if (it && macMenu.nome(it.macUrl) === macMenu.nome(macMenu.renomearUrl)) {
+                    dir.clearSelection();
+                    gridView.currentIndex = i;
+                    dir.setSelected(positioner.map(i));
+                    main.rename();
+                    return;
+                }
+            }
+            if (++macMenu.tentativas < 12) {
+                restart();
+            }
+        }
+    }
+
+    MouseEventListener {
+        id: listener
+"""),
+]
+
+MESA_DELEGATE = [
+    ("""    property bool blank:         model.blank
+""",
+     """    property bool blank:         model.blank
+    property string macUrl:      model.url ? model.url.toString() : "" // macbook: menu do Mac
+    property bool macSelecionado: model.selected === true
+"""),
+]
+
+# ---------------------------------------------------------------- barra superior
+PAINEL = [
+    ("""    Item {
+        id: dndSpacer
+""",
+     """    // macbook: menu do Mac. Botão direito que nenhum ícone tratou (menu do app, busca…): um clique esquerdo
+    // no mesmo lugar, que abre o menu ou o painel do ícone. Na barra vazia (ou no espaçador), nada.
+    MouseArea {
+        id: macDireito
+        anchors.fill: parent
+        z: -1
+        enabled: !plasmoid.editMode && !plasmoid.userConfiguring
+        acceptedButtons: Qt.RightButton
+        property bool noIcone: false
+        onPressed: {
+            var p = mapToItem(currentLayout, mouse.x, mouse.y);
+            var c = currentLayout.childAt(p.x, p.y);
+            noIcone = !!(c && c.applet && c.applet.pluginName !== "org.kde.plasma.panelspacer");
+            mouse.accepted = true;
+        }
+        onReleased: {
+            if (noIcone) {
+                macClique.connectSource("xdotool click 1 # " + Date.now());
+            }
+            noIcone = false;
+        }
+    }
+    PlasmaCore.DataSource {
+        id: macClique
+        engine: "executable"
+        connectedSources: []
+        onNewData: disconnectSource(sourceName)
+    }
+
+    Item {
+        id: dndSpacer
+"""),
+]
+
+PACOTES = [
+    ('org.kde.desktopcontainment', {'contents/ui/FolderView.qml': MESA_FOLDERVIEW,
+                                    'contents/ui/FolderItemDelegate.qml': MESA_DELEGATE}),
+    ('org.kde.panel', {'contents/ui/main.qml': PAINEL}),
+]
+
+
+def iguais(a, b):
+    c = filecmp.dircmp(a, b)
+    if c.left_only or c.right_only or c.diff_files or c.funny_files:
+        return False
+    return all(iguais(os.path.join(a, s), os.path.join(b, s)) for s in c.common_dirs)
+
+
+def ajustar(nome, trocas):
+    """0: igual ao que já estava; 1: trocou; 2: trecho mudou, voltou o original."""
+    o, d = os.path.join(ORIG, nome), os.path.join(DEST, nome)
+    novo = d + '.novo'
+    shutil.rmtree(novo, ignore_errors=True)
+    if not os.path.isdir(o):
+        shutil.rmtree(d, ignore_errors=True)
+        return 2
+    os.makedirs(DEST, exist_ok=True)
+    shutil.copytree(o, novo, symlinks=True)
+    for arq, lista in trocas.items():
+        c = os.path.join(novo, arq)
+        try:
+            with open(c, encoding='utf-8') as f:
+                t = f.read()
+        except OSError:
+            t = None
+        for antes, depois in lista:
+            if t is None or t.count(antes) != 1:
+                shutil.rmtree(novo, ignore_errors=True)
+                mudou = os.path.isdir(d)
+                shutil.rmtree(d, ignore_errors=True)
+                print(f'macbook-menus-plasma: trecho mudou em {nome}/{arq}; ficou o original', file=sys.stderr)
+                return 2 if mudou else 0
+            t = t.replace(antes, depois)
+        with open(c, 'w', encoding='utf-8') as f:
+            f.write(t)
+    if os.path.isdir(d) and iguais(d, novo):
+        shutil.rmtree(novo)
+        return 0
+    shutil.rmtree(d, ignore_errors=True)
+    os.rename(novo, d)
+    return 1
+
+
+def main():
+    if '--remover' in sys.argv:
+        for nome, _ in PACOTES:
+            shutil.rmtree(os.path.join(DEST, nome), ignore_errors=True)
+        return 0
+    r = [ajustar(nome, trocas) for nome, trocas in PACOTES]
+    return 10 if any(x in (1, 2) for x in r) and '--avisar' in sys.argv else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

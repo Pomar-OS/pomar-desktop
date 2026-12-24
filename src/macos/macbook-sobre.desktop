@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Sobre Este Pomar
+X-Pomar-Nome=sobre
+Exec=macbook-sobre
+Icon=computer-laptop
+NoDisplay=true

@@ -1,0 +1,52 @@
+#!/bin/sh
+# Bandeja da barra superior sem a setinha de "itens escondidos", como no macOS. Projeto MacBook A1286.
+# Copia o pacote QML da bandeja do Plasma para /usr/local/share (o Plasma procura lá antes de /usr/share) e
+# troca só a visibilidade da seta. Os itens escondidos continuam carregados: o sino mostra os balões de
+# notificação, o volume atende às teclas de som e o copiar-e-colar guarda o histórico.
+# Também faz o botão direito nos ícones da bandeja (Wi-Fi…) agir como o esquerdo, sem o menu do KDE, como no Mac.
+# Roda na etapa 75 e depois de cada apt (gancho em /etc/apt/apt.conf.d/99macbook-bandeja), para acompanhar
+# atualizações do Plasma. Se o trecho da seta mudou numa versão nova, remove a cópia: volta a bandeja original.
+# Se só o trecho do botão direito mudou, fica a bandeja sem seta com o menu do KDE (aviso na saída de erro).
+# No fim chama macbook-menus-plasma (Mesa e barra), se instalado.
+O=/usr/share/plasma/plasmoids/org.kde.plasma.private.systemtray
+D=/usr/local/share/plasma/plasmoids/org.kde.plasma.private.systemtray
+fim(){ [ ! -x /usr/local/sbin/macbook-menus-plasma ] || /usr/local/sbin/macbook-menus-plasma || true; exit 0; }
+[ -f "$O/contents/ui/main.qml" ] || { rm -rf "$D"; fim; }
+rm -rf "$D.novo"; mkdir -p "${D%/*}"; cp -a "$O" "$D.novo"
+sed -i 's|visible: root.hiddenLayout.itemCount > 0|visible: false // macbook: sem a setinha|' "$D.novo/contents/ui/main.qml"
+if grep -q 'macbook: sem a setinha' "$D.novo/contents/ui/main.qml"; then
+  # botão direito = esquerdo (widgets do Plasma e ícones de apps); cada troca precisa achar o trecho uma vez só
+  python3 - "$D.novo/contents/ui/items" <<'PY' || echo "macbook-bandeja-sem-seta: trecho do botão direito mudou; ficou o menu do KDE" >&2
+import os, sys
+d = sys.argv[1]
+trocas = {
+ 'PlasmoidItem.qml': [
+  ("        if (mouseArea && mouse.button !== Qt.RightButton) {",
+   "        if (mouseArea) { // macbook: botão direito = esquerdo"),
+  ("        } else if (mouse.button === Qt.LeftButton) {//falback",
+   "        } else if (mouse.button !== Qt.MiddleButton) {//falback"),
+  ("        if (mouse.button === Qt.RightButton) {\n            plasmoidContainer.contextMenu(mouse);\n        } else {",
+   "        if (false) { // macbook: sem o menu do KDE no botão direito\n        } else {"),
+ ],
+ 'StatusNotifierItem.qml': [
+  ("        case Qt.RightButton:\n            openContextMenu(pos);\n            break;",
+   "        case Qt.RightButton: // macbook: botão direito = esquerdo\n            taskIcon.activated(pos)\n            break;"),
+ ],
+}
+novos = {}
+for arq, lista in trocas.items():
+    t = open(os.path.join(d, arq), encoding='utf-8').read()
+    for a, b in lista:
+        if t.count(a) != 1:
+            sys.exit(1)
+        t = t.replace(a, b)
+    novos[arq] = t
+for arq, t in novos.items():
+    open(os.path.join(d, arq), 'w', encoding='utf-8').write(t)
+PY
+  [ -d "$D" ] && diff -rq "$D" "$D.novo" >/dev/null 2>&1 && { rm -rf "$D.novo"; fim; }
+  rm -rf "$D"; mv "$D.novo" "$D"
+else
+  rm -rf "$D.novo" "$D"; echo "macbook-bandeja-sem-seta: trecho mudou no Plasma; ficou a bandeja original" >&2
+fi
+fim

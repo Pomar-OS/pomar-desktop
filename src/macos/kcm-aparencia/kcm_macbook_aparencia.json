@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Description": "Claro ou escuro, efeitos e fundo da mesa",
+        "Icon": "preferences-desktop-theme-global",
+        "Id": "kcm_macbook_aparencia",
+        "Name": "Aparência"
+    },
+    "X-KDE-Keywords": "tema,escuro,claro,modo escuro,dark,light,fundo,papel de parede,efeitos,aparência",
+    "X-KDE-System-Settings-Parent-Category": "appearance",
+    "X-KDE-Weight": 1
+}
