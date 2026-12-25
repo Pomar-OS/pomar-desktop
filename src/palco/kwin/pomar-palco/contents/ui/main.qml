@@ -255,13 +255,17 @@ Item {
     // Criada uma vez, quando o script carrega, e nunca escondida: no KWin 5.27/X11 um Dialog escondido e mostrado
     // de novo (ou criado depois) fica preto ou invisível. Fechada, encolhe para 1 px na borda esquerda, que serve de
     // gatilho (o ponteiro entrando a abre, sem consulta periódica ao cursor); com o Palco desligado sai da tela.
+    Timer { interval: 4000; running: true; repeat: false; onTriggered: raiz.atualizarArea() }
+
     PlasmaCore.Dialog {
         id: faixa
         readonly property int largura: P.larguraFaixa(raiz.area)
         readonly property bool aberta: raiz.faixaModelo.length > 0 &&
             ((raiz.mostrarRecentes && !raiz.faixaCoberta) || raiz.faixaChamada || arrasto.ativo)
         visible: true
-        x: raiz.ligado ? raiz.area.x : raiz.area.x - 64
+        // desligado: bem longe da tela. O Dialog tem margem própria (~144 px de largura mesmo "fechado"), então
+        // "area.x - 64" deixava 80 px na tela, por cima da maçã da barra, e o clique na maçã não chegava nela
+        x: raiz.ligado ? raiz.area.x : -100000
         y: raiz.area.y
         type: PlasmaCore.Dialog.Dock
         flags: Qt.X11BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus

@@ -24,6 +24,9 @@ modo=$(cat "$HOME/.config/macbook-aparencia" 2>/dev/null || echo claro)
 [ "$modo" = escuro ] && V=Dark || V=Light
 fundo=/usr/share/wallpapers/MacTahoe-$V/contents/images/3840x2160.jpeg
 [ ! -f "$HOME/.config/macbook-fundo" ] || fundo=$(cat "$HOME/.config/macbook-fundo")
+# Fundo: com o macbook-fundo, quem pinta é ele (a escolha do usuário, em ~/.config/macbook-fundo.json); pintar
+# aqui por cima apagaria a escolha na mesa (e ela seria tomada como escolha nova). Sem ele, o MacTahoe do modo.
+PINTAR=1; ! command -v macbook-fundo >/dev/null 2>&1 || PINTAR=0
 # Escudo do cofre na barra só se o plasmoide estiver instalado (cofre configurado; ver 75-macos e 77-cofre)
 COFRE=0; [ ! -d /usr/share/plasma/plasmoids/br.projeto.cofre ] || COFRE=1
 R=$(pl '
@@ -49,21 +52,32 @@ R=$(pl '
   p.addWidget("org.kde.milou");
   p.addWidget("br.projeto.central");       // Central de Controle, entre a busca e o relógio
   p.addWidget("br.projeto.notificacoes");  // data e hora; o clique abre a Central de Notificações
-  desktops().forEach(function(d){
+  if ('"$PINTAR"') desktops().forEach(function(d){
     d.wallpaperPlugin = "org.kde.image";
     d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
     d.writeConfig("Image", "file://'"$fundo"'");
   });
   print("pronto");' 2>&1)
+[ "$PINTAR" = 1 ] || macbook-fundo atualizar --motivo login --forcar >/dev/null 2>&1 || true
 D=net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/
 gsettings set $D theme "MacTahoe-$V"
-gsettings set $D icon-size 48
-gsettings set $D zoom-enabled true
-gsettings set $D zoom-percent 150
-gsettings set $D hide-mode none
-gsettings set $D position bottom
 gsettings set $D pinned-only false
 gsettings set $D lock-items false   # arrastar para fora remove, arrastar para dentro adiciona (como no Mac)
+# Tamanho, ampliação, posição e ocultar são do usuário (Mesa e Dock): o padrão do projeto só na primeira vez ou em
+# "macbook-dock padrao". Remontar a barra (atualização do sistema, "Restaurar") não desfaz a escolha.
+DP=$HOME/.local/state/macbook-dock-preferencias
+if [ ! -f "$DP" ] || [ "${MACBOOK_DOCK_PADRAO:-}" = 1 ]; then
+  gsettings set $D icon-size 48
+  gsettings set $D zoom-enabled true
+  gsettings set $D zoom-percent 150
+  gsettings set $D hide-mode none
+  gsettings set $D position bottom
+  mkdir -p "${DP%/*}"; touch "$DP"
+fi
+plank_aberto(){ pgrep -u "$(id -u)" -x plank >/dev/null; }
+fechar_plank(){  # TERM: o plank grava a ordem dele ao sair; espera sair de fato (é instância única)
+  pkill -TERM -u "$(id -u)" -x plank
+  for _ in $(seq 50); do plank_aberto || return 0; sleep 0.1; done; return 1; }
 # Dock: só se ficou vazia por defeito recria a lista padrão (o que o usuário tirou de propósito fica fora)
 L=$HOME/.config/plank/dock1/launchers; mkdir -p "$L"
 if [ "$(ls "$L" | grep -vc lixeira)" -lt 1 ] || [ "${MACBOOK_DOCK_PADRAO:-}" = 1 ]; then
@@ -77,12 +91,40 @@ if [ "$(ls "$L" | grep -vc lixeira)" -lt 1 ] || [ "${MACBOOK_DOCK_PADRAO:-}" = 1
     done
   done
   printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$L/99-lixeira.dockitem"
+  # Lista nova: fecha o plank (aberto, ele regravaria a ordem que tem na memória), grava a ordem padrão e reabre
+  rodando=; plank_aberto && { rodando=1; fechar_plank; }
+  itens=$(cd "$L" && ls | grep '\.dockitem$' | sed "s/.*/'&'/" | paste -sd,)
+  gsettings set $D dock-items "[$itens]"
+  [ -z "$rodando" ] || na_sessao plank
+elif ! plank_aberto; then
+  # Fora disso a ordem é do usuário, e quem a guarda é o próprio plank (dock-items, ao arrastar e ao sair). Nunca
+  # regravar pela ordem dos nomes (ls): os itens fixados pelo usuário (google-chrome.dockitem, sem número) iam para
+  # depois da Lixeira. Com o plank fechado só se conserta a lista: tira o que sumiu e põe o que falta pelo número.
+  atual=$(gsettings get $D dock-items 2>/dev/null)
+  nova=$(python3 - "$L" "$atual" <<'PY'
+import os, re, sys
+pasta, atual = sys.argv[1], re.findall(r"'([^']*)'", sys.argv[2])
+arqs = sorted(f for f in os.listdir(pasta) if f.endswith('.dockitem'))
+res = []
+for x in atual:
+    if x in arqs and x not in res:
+        res.append(x)
+num = lambda f: int(f[:2]) if re.match(r'\d\d-', f) else None
+for f in arqs:
+    if f in res:
+        continue
+    n = num(f)
+    if n is None:      # fixado pelo usuário com a Dock fechada: antes da Lixeira
+        i = next((i for i, x in enumerate(res) if x.startswith('99-') or 'lixeira' in x), len(res))
+    else:              # numerado (instalação): antes do primeiro numerado maior
+        i = next((i for i, x in enumerate(res) if num(x) is not None and num(x) > n), len(res))
+    res.insert(i, f)
+if res != atual:
+    print('[' + ', '.join("'%s'" % x for x in res) + ']')
+PY
+)
+  [ -z "$nova" ] || gsettings set $D dock-items "$nova"
 fi
-# O plank aberto reescreve dock-items ao ver um item novo: fecha, ordena e reabre
-rodando=; pgrep -u "$(id -u)" -x plank >/dev/null && { rodando=1; pkill -u "$(id -u)" -x plank; sleep 1; }
-itens=$(cd ~/.config/plank/dock1/launchers && ls | sed "s/.*/'&'/" | paste -sd,)
-gsettings set $D dock-items "[$itens]"
-[ -z "$rodando" ] || na_sessao plank
 gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:'
 # Barra de Menus (ajustes/): os itens e o relógio escolhidos nos Ajustes voltam depois de remontar a barra
 [ -x /usr/local/bin/macbook-barra ] && [ -f "$HOME/.config/macbook-barra.json" ] && macbook-barra aplicar >/dev/null 2>&1

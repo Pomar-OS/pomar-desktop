@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -282,6 +283,10 @@ class SistemaFalso(pe.Sistema):
     def kw(self, arquivo, grupo, chave, valor):
         self.cfg[(arquivo, grupo, chave)] = str(valor)
 
+    def avisar(self, servidor, mensagem):   # nunca o Launchpad residente de verdade
+        self.feito.append(['avisar', servidor, mensagem])
+        return False
+
 
 @unittest.skipUnless(TEM_NUMPY, 'sem numpy')
 class Cli(Base):
@@ -303,6 +308,9 @@ class Cli(Base):
         self.assertEqual(s.cfg[('kdeglobals', 'Icons', 'Theme')], 'Pomar-Estilo-tingido')
         self.assertIn(['gsettings', 'set', 'org.gnome.desktop.interface', 'icon-theme', 'Pomar-Estilo-tingido'], s.feito)
         self.assertIn(['plasma-changeicons', 'Pomar-Estilo-tingido'], s.feito)
+        # os Apps residentes recarregam os ícones logo depois que o tema do KDE trocou
+        i_tema = s.feito.index(['plasma-changeicons', 'Pomar-Estilo-tingido'])
+        self.assertIn(['avisar', f'macbook-launchpad-{os.getuid()}', 'recarregar'], s.feito[i_tema:])
         self.assertEqual(pe.main(['aplicar', 'padrao'], s), 0)
         self.assertEqual(s.cfg[('kdeglobals', 'Icons', 'Theme')], 'MacTahoe-light')
         self.assertEqual(pe.main(['estado'], s), 0)
@@ -348,6 +356,105 @@ class Cli(Base):
         self.assertEqual(pe.main(['pasta', 'nada'], s), 2)
         self.assertEqual(pe.main(['voar'], s), 2)
         self.assertEqual(pe.main([], s), 1)
+
+
+class AvisarLaunchpad(unittest.TestCase):
+    """O aviso ao Launchpad vai pelo soquete local do QLocalServer (TMPDIR/nome); sem residente, não falha."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.velho = os.environ.get('TMPDIR')
+        os.environ['TMPDIR'] = self.tmp
+
+    def tearDown(self):
+        if self.velho is None:
+            os.environ.pop('TMPDIR', None)
+        else:
+            os.environ['TMPDIR'] = self.velho
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_sem_residente(self):
+        self.assertFalse(pe.Sistema().avisar('macbook-launchpad-teste', 'recarregar'))
+
+    def test_residente_antigo_nao_recebe(self):
+        # sem o marcador, o residente é de uma versão que abriria os Apps com qualquer mensagem
+        import socket
+        caminho = os.path.join(self.tmp, 'macbook-launchpad-teste')
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(caminho)
+        srv.listen(1)
+        try:
+            self.assertFalse(pe.Sistema().avisar('macbook-launchpad-teste', 'recarregar'))
+            escrever(caminho + '.recarregar', '999999999\n')      # PID morto
+            self.assertFalse(pe.Sistema().avisar('macbook-launchpad-teste', 'recarregar'))
+        finally:
+            srv.close()
+
+    def test_chega_ao_soquete(self):
+        import socket
+        import threading
+        caminho = os.path.join(self.tmp, 'macbook-launchpad-teste')
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(caminho)
+        srv.listen(1)
+        recebido = []
+
+        def ouvir():
+            c, _ = srv.accept()
+            recebido.append(c.recv(100))
+            c.close()
+        escrever(caminho + '.recarregar', f'{os.getpid()}\n')
+        t = threading.Thread(target=ouvir)
+        t.start()
+        self.assertTrue(pe.Sistema().avisar('macbook-launchpad-teste', 'recarregar'))
+        t.join(3)
+        srv.close()
+        self.assertEqual(recebido, [b'recarregar'])
+
+
+class PlankFalso(pe.Sistema):
+    """O plank "aberto" responde ao pgrep e leva `sai_em` consultas para sair depois do TERM."""
+    def __init__(self, sai_em):
+        super().__init__()
+        self.aberto, self.termado, self.sai_em = True, False, sai_em
+
+    def rodar(self, *args, esperar=True):
+        self.feito.append(list(args))
+        if args[0] == 'pgrep':
+            if self.termado and self.aberto:
+                self.sai_em -= 1
+                self.aberto = self.sai_em > 0
+            return (0 if self.aberto else 1), ''
+        if args[0] == 'pkill':
+            self.termado = True
+        return 0, ''
+
+
+class ReiniciarPlank(unittest.TestCase):
+    """Trocar o estilo reinicia a Dock sem perder a ordem: TERM (o plank grava dock-items ao sair) e só reabre
+    depois que o velho saiu (o plank é instância única: aberto antes, o novo sumiria e a Dock ficaria sem plank)."""
+    def abriu(self, s):
+        return [c for c in s.feito if c[0] in ('systemd-run', 'plank')]
+
+    def test_espera_sair_antes_de_abrir(self):
+        s = PlankFalso(sai_em=5)
+        with mock.patch.object(pe.time, 'sleep'):
+            pe.reiniciar_plank(s)
+        i_term = s.feito.index(['pkill', '-TERM', '-u', str(os.getuid()), '-x', 'plank'])
+        i_abre = s.feito.index(self.abriu(s)[0])
+        self.assertGreater(len([c for c in s.feito[i_term:i_abre] if c[0] == 'pgrep']), 4)
+        self.assertEqual(len(self.abriu(s)), 1)
+
+    def test_travado_nao_abre_um_segundo(self):
+        s = PlankFalso(sai_em=10 ** 6)
+        with mock.patch.object(pe.time, 'sleep'):
+            pe.reiniciar_plank(s)
+        self.assertEqual(self.abriu(s), [])
+
+    def test_fechado_fica_fechado(self):
+        s = PlankFalso(sai_em=1)
+        s.aberto = False
+        pe.reiniciar_plank(s)
+        self.assertEqual([c[0] for c in s.feito], ['pgrep'])
 
 
 if __name__ == '__main__':

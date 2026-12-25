@@ -135,6 +135,62 @@ def main():
         return [x if isinstance(x, str) else ('pasta:' + x['nome']) for x in lp().org['paginas'][p]]
 
     @caso
+    def estilo_pede_recarregar_e_os_icones_valem_ja():
+        # macbook-estilo manda "recarregar" pelo soquete: o tema do Qt é reposto e as miniaturas saem na hora,
+        # sem esperar a próxima abertura (nem o QPixmapCache, que guardava os ícones tingidos por ~40 s)
+        from PyQt5.QtGui import QPixmap, QPixmapCache
+        w = lp()
+        w.carregar()
+        w.pixmaps[('x', 72)] = QPixmap(4, 4)
+        QPixmapCache.insert('teste-launchpad', QPixmap(4, 4))
+        temas = []
+        velho = lpm.QIcon.setThemeName
+        lpm.QIcon.setThemeName = lambda n: temas.append(n)
+        sig = lpm.assinatura_icones
+        lpm.assinatura_icones = lambda: ('Pomar-Estilo-tingido', 1.0)
+        try:
+            lpm.atender(w, b'recarregar')
+        finally:
+            lpm.QIcon.setThemeName = velho
+            lpm.assinatura_icones = sig
+        assert temas == ['Pomar-Estilo-tingido'], temas
+        assert ('x', 72) not in w.pixmaps, 'miniaturas velhas ficaram'
+        assert QPixmapCache.find('teste-launchpad') is None, 'o QPixmapCache não foi esvaziado'
+        assert not w.isVisible(), '"recarregar" não pode abrir os Apps'
+        aberto = []
+        mostrar = w.mostrar
+        w.mostrar = lambda: aberto.append(1)
+        try:
+            lpm.atender(w, b'mostrar')
+        finally:
+            w.mostrar = mostrar
+        assert aberto == [1], 'outra mensagem deve abrir os Apps'
+
+    @caso
+    def residente_novo_substitui_o_antigo_e_so_ele():
+        # o residente do login (autostart) ficava com o código velho depois de instalar: o novo só saía
+        import subprocess as sp
+        prog = BASE / 'macbook-launchpad'
+        prog.write_text('import socket, sys, time\ns = socket.socket(socket.AF_UNIX)\ns.bind(sys.argv[-1])\n'
+                        's.listen(1)\nopen(sys.argv[-1] + ".pronto", "w").close()\ntime.sleep(60)\n')
+        procs = []
+        try:
+            for args, nome in (([], 'outro'), (['--residente'], 'resid')):
+                caminho = str(BASE / f'soquete-{nome}')
+                procs.append(sp.Popen([sys.executable, str(prog), *args, caminho]))
+                assert esperar(lambda: os.path.exists(caminho + '.pronto'), 5), 'servidor falso não abriu'
+            assert lpm.residente_antigo(str(BASE / 'soquete-outro')) is None, 'não é residente: não pode encerrar'
+            assert not lpm.trocar_residente(str(BASE / 'soquete-outro')) and procs[0].poll() is None
+            assert lpm.residente_antigo(str(BASE / 'soquete-resid')) == procs[1].pid
+            assert lpm.trocar_residente(str(BASE / 'soquete-resid'))
+            assert esperar(lambda: procs[1].poll() is not None, 3), 'o residente antigo não saiu'
+            assert lpm.residente_antigo(str(BASE / 'nao-existe')) is None
+        finally:
+            for p in procs:
+                p.kill()
+                p.wait()
+
+    @caso
     def busca_mostra_buscar_ao_abrir():
         # o Qt 5 esconde o placeholder de campo centralizado com foco; os Apps abrem com o foco na busca
         w = abrir()

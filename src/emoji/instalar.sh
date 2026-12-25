@@ -53,6 +53,8 @@ uinst "$E/macbook-emoji-residente.desktop" "$UHOME/.config/autostart/macbook-emo
 if [ -n "$P" ]; then
   # o residente já na sessão aberta (pelo systemd do usuário, não herda a sessão SSH)
   sess systemctl --user stop macbook-emoji >/dev/null 2>&1 || true
+  # o do autostart (código antigo) também sai: o novo só sobe se o socket estiver livre
+  for p in $(pgrep -u "$DESKTOP_USER" -f 'emoji_app.py --residente' || true); do kill "$p" 2>/dev/null || true; done; sleep 0.5
   sess systemd-run --user --collect --quiet -u macbook-emoji /usr/local/bin/macbook-emoji --residente || true
   echo "Aplicado na sessão aberta."
 fi

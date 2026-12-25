@@ -806,6 +806,26 @@ class Sistema:
         except (OSError, subprocess.SubprocessError):
             return 1, ''
 
+    def avisar(self, servidor, mensagem):
+        """Manda uma mensagem ao soquete local (QLocalServer) de um residente da sessão; sem ele, nada. Só se o
+        residente declarou que a entende (arquivo "<soquete>.<mensagem>" com o PID dele, vivo)."""
+        import socket
+        self.feito.append(['avisar', servidor, mensagem])
+        caminho = servidor if servidor.startswith('/') else os.path.join(os.environ.get('TMPDIR') or '/tmp', servidor)
+        try:
+            with open(f'{caminho}.{mensagem}', encoding='utf-8') as f:
+                os.kill(int(f.read().split()[0]), 0)
+        except (OSError, ValueError, IndexError):
+            return False
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+                c.settimeout(1)
+                c.connect(caminho)
+                c.sendall(mensagem.encode())
+            return True
+        except OSError:
+            return False
+
     def kw(self, arquivo, grupo, chave, valor):
         g = []
         for x in grupo.split('/'):
@@ -842,6 +862,8 @@ def aplicar_icones(sis, nome):
         except OSError:
             pass
     sis.rodar('plasma-changeicons', nome)
+    # os Apps (Launchpad) ficam residentes: recarregam os ícones já, não só quando notarem a troca ao abrir
+    sis.avisar(f'macbook-launchpad-{os.getuid()}', 'recarregar')
 
 
 def plank_tema_opaco(v):
@@ -914,13 +936,19 @@ def reiniciar_plank(sis):
     rc, _ = sis.rodar('pgrep', '-u', str(os.getuid()), '-x', 'plank')
     if rc != 0:
         return
-    sis.rodar('pkill', '-u', str(os.getuid()), '-x', 'plank')
-    time.sleep(0.6)
-    if shutil.which('systemd-run'):
-        sis.rodar('systemd-run', '--user', '--collect', '--quiet', '-u', f'macbook-plank-{int(time.time() * 1000)}',
-                  '-p', 'KillMode=process', '-E', 'PATH', '-E', 'LANG', 'plank', esperar=True)
+    # TERM: o plank grava a ordem dos itens (dock-items) ao sair. Espera ele sair de fato antes de abrir outro:
+    # o plank é instância única, e o novo, aberto com o velho ainda saindo, só o "ativaria" e sumiria junto.
+    sis.rodar('pkill', '-TERM', '-u', str(os.getuid()), '-x', 'plank')
+    for _ in range(50):
+        time.sleep(0.1)
+        if sis.rodar('pgrep', '-u', str(os.getuid()), '-x', 'plank')[0] != 0:
+            break
     else:
-        sis.rodar('plank', esperar=False)
+        return                                  # ainda aberto (travado?): não abre um segundo
+    if not shutil.which('systemd-run') or sis.rodar(
+            'systemd-run', '--user', '--collect', '--quiet', '-u', f'macbook-plank-{int(time.time() * 1000)}',
+            '-p', 'KillMode=process', '-E', 'PATH', '-E', 'LANG', 'plank', esperar=True)[0] != 0:
+        sis.rodar('plank', esperar=False)       # sem o systemd do usuário (ou ele falhou): abre direto
 
 
 def aplicar_transparencia(sis, reduzir):

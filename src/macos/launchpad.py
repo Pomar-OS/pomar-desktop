@@ -33,7 +33,7 @@ except ImportError:
     import marca
 from PyQt5.QtCore import (QEasingCurve, QEvent, QMimeData, QPointF, QProcess, QProcessEnvironment, QRectF, QSize, QSizeF,
                           QThread, QTimer, QUrl, QVariantAnimation, Qt, pyqtSignal)
-from PyQt5.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PyQt5.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPixmapCache
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication, QLineEdit, QMenu, QMessageBox, QPushButton, QWidget
 
@@ -437,6 +437,31 @@ def simular_remocao(pacote):
     return re.findall(r'^Remv (\S+)', r.stdout, re.M)
 
 
+def assinatura_icones():
+    """Tema de ícones atual e a data do index.theme dele: muda quando Aparência ▸ Estilo dos ícones troca ou refaz o
+    tema. A Colheita fica residente, então sem isto continuaria com os ícones de antes até sair da sessão."""
+    tema = ''
+    try:
+        cfg = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'kdeglobals')
+        sec = ''
+        with open(cfg, encoding='utf-8', errors='replace') as f:
+            for l in f:
+                l = l.strip()
+                if l.startswith('['):
+                    sec = l
+                elif sec == '[Icons]' and l.startswith('Theme='):
+                    tema = l.split('=', 1)[1].strip()
+    except OSError:
+        pass
+    datas = []
+    for raiz in [os.path.expanduser('~/.local/share/icons'), os.path.expanduser('~/.icons')] + QIcon.themeSearchPaths():
+        try:
+            datas.append(os.path.getmtime(os.path.join(raiz, tema, 'index.theme')))
+        except OSError:
+            pass
+    return tema, max(datas) if datas else 0
+
+
 def icone(nome):
     if nome and os.path.isabs(nome) and os.path.exists(nome):
         return QIcon(nome)
@@ -641,10 +666,31 @@ class Launchpad(QWidget):
         self.segurar.timeout.connect(lambda: self.entrar_edicao())
 
     # ---------------------------------------------------------- abrir e fechar
-    def carregar(self):
+    def carregar(self, forcar=False):
+        sig = assinatura_icones()
+        if forcar or sig != getattr(self, '_sig_icones', sig):
+            self._trocar_tema(sig[0])
+        self._sig_icones = sig
         self.apps = aplicativos()
         self.org = carregar_org(self.apps)
         self.pixmaps = {k: v for k, v in self.pixmaps.items() if k in self.apps}
+
+    def _trocar_tema(self, tema):
+        """Tema de ícones trocado ou refeito: o Qt guarda os ícones já lidos. Repor o caminho de busca e o nome do
+        tema esvazia o cache dos temas; o QPixmapCache guarda as imagens por caminho, data e tamanho (os temas do
+        estilo reusam os mesmos caminhos) e só as descarta sozinho dezenas de segundos depois: sai também."""
+        QIcon.setThemeSearchPaths(QIcon.themeSearchPaths())
+        if tema:
+            QIcon.setThemeName(tema)
+        QPixmapCache.clear()
+        self.pixmaps = {}
+
+    def recarregar_icones(self):
+        """Pedido do macbook-estilo (Aparência ▸ Estilo dos ícones) logo depois de trocar o tema: aberto ou não, os
+        ícones novos valem já, sem esperar a próxima abertura notar a troca."""
+        self.carregar(forcar=True)
+        if self.isVisible():
+            self.update()
 
     def mostrar(self):
         if self.isVisible() and not self.fechando:
@@ -1566,6 +1612,57 @@ class Launchpad(QWidget):
         return False
 
 
+def residente_antigo(caminho):
+    """PID do residente que atende o soquete (SO_PEERCRED), se for um macbook-launchpad --residente deste usuário."""
+    import socket
+    import struct
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+            c.settimeout(1)
+            c.connect(caminho)
+            pid, uid, _ = struct.unpack('3i', c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))
+        with open(f'/proc/{pid}/cmdline', 'rb') as f:
+            cmd = f.read().split(b'\0')
+    except (OSError, struct.error):
+        return None
+    if uid != os.getuid() or pid == os.getpid() or b'--residente' not in cmd or \
+            not any(os.path.basename(x.decode(errors='replace')).startswith(('macbook-launchpad', 'launchpad.py')) for x in cmd):
+        return None
+    return pid
+
+
+def trocar_residente(caminho):
+    """Um --residente novo (instalação nova, macbook-estilo, login) substitui o que já roda: o residente aberto no
+    login (autostart, fora do systemd) continuaria com o código antigo até sair da sessão, e o novo só sairia."""
+    import signal
+    pid = residente_antigo(caminho)
+    if not pid:
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return False
+    for _ in range(50):
+        if not os.path.exists(f'/proc/{pid}'):
+            break
+        time.sleep(0.05)
+    return True
+
+
+def marcador_recarregar(srv):
+    """Arquivo ao lado do soquete que diz ao macbook-estilo que este residente entende "recarregar" (um residente
+    antigo trataria qualquer mensagem como "mostrar" e abriria os Apps na tela)."""
+    return srv.fullServerName() + '.recarregar'
+
+
+def atender(lp, dados):
+    """Mensagens do soquete local: "recarregar" (macbook-estilo trocou os ícones) ou qualquer outra (mostrar)."""
+    if dados.strip().startswith(b'recarregar'):
+        lp.recarregar_icones()
+    else:
+        lp.mostrar()
+
+
 def main():
     if '--restaurar' in sys.argv:          # "restaurar a organização padrão", como o ResetLaunchPad do Mac
         try:
@@ -1591,7 +1688,11 @@ def main():
             s.write(b'mostrar')
             s.flush()
             s.waitForBytesWritten(300)
-        return
+            return
+        caminho = s.fullServerName()
+        s.abort()
+        if not trocar_residente(caminho):
+            return
     app = QApplication(sys.argv)
     app.setStyle('Fusion')  # o Kvantum ignora a cor branca do texto sobre o fundo escuro
     app.setQuitOnLastWindowClosed(False)
@@ -1600,11 +1701,21 @@ def main():
     QLocalServer.removeServer(SERVIDOR)
     srv = QLocalServer()
     srv.listen(SERVIDOR)
+    try:
+        with open(marcador_recarregar(srv), 'w') as f:
+            f.write(f'{os.getpid()}\n')
+    except OSError:
+        pass
 
     def nova():
         c = srv.nextPendingConnection()
-        c.readyRead.connect(lambda: (c.readAll(), lp.mostrar()))
+        c.readyRead.connect(lambda: atender(lp, bytes(c.readAll())))
     srv.newConnection.connect(nova)
+    # Desde o início pelo carregador de temas do próprio Qt (o mesmo que passa a valer na primeira troca de
+    # estilo): assim toda troca de tema de ícones tem o mesmo caminho, e o cache é esvaziado do mesmo jeito.
+    tema = assinatura_icones()[0]
+    if tema:
+        QIcon.setThemeName(tema)
     if not residente:
         QTimer.singleShot(0, lp.mostrar)
     sys.exit(app.exec_())
