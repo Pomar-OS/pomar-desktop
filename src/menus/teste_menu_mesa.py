@@ -269,7 +269,8 @@ def main():
         assert 'Comprimir “Projetos”' in t
         m = novo().menu_itens([str(p)])
         mm.achar(m, 'Serviços', 'Nova Aba do Terminal na Pasta').trigger()
-        assert ['konsole', '--new-tab', '--workdir', str(p)] in chamadas, chamadas
+        term = 'macbook-terminal' if mm.shutil.which('macbook-terminal') else 'konsole'
+        assert [term, '--new-tab', '--workdir', str(p)] in chamadas, chamadas
 
     @caso
     def selecao_multipla():

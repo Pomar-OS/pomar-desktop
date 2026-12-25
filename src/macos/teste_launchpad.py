@@ -492,6 +492,7 @@ def main():
         assert c('x.desktop', {'cats': ['Qt', 'KDE']}) is None, 'sem categoria conhecida fica solto'
         assert c('macbook-calculadora.desktop', {'cats': ['Utility']}) is None, 'Calculadora fica solta, como no Mac'
         assert c('org.kde.konsole.desktop', {'cats': []}) == 'Utilitários', 'a tabela vale mais que o Categories='
+        assert c('macbook-terminal.desktop', {'cats': ['System', 'TerminalEmulator']}) == 'Utilitários', 'Terminal'
         assert lpm.nome_da_pasta([{'id': 'vlc.desktop', 'cats': []}, {'id': 'youtube.desktop'}]) == 'Entretenimento'
 
     @caso

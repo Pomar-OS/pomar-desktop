@@ -2,6 +2,7 @@
 # Ajustes da dock (plank) e do efeito de minimizar, como em "Mesa e Dock" do macOS.
 # Uso: macbook-dock estado | tamanho 32..96 | ampliacao sim|nao | ampliacao-nivel 110..200
 #      | posicao bottom|left|right | ocultar sim|nao | efeito genio|escala | padrao
+#      | recentes|animar|indicadores|minimizar-icone sim|nao   (Dock do Pomar: ~/.config/pomar-dock.conf, vale na hora)
 #      | janelas-arrastar|janelas-barra|janelas-margens|janelas-menu-verde sim|nao | janelas-duplo-clique preencher|minimizar|nada
 set -uo pipefail
 export PATH=$PATH:/usr/lib/qt5/bin
@@ -9,6 +10,9 @@ D=net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/
 g(){ gsettings get $D "$1" | tr -d "'"; }
 s(){ gsettings set $D "$1" "$2"; }
 num(){ [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge "$2" ] && [ "$1" -le "$3" ] || { echo "valor fora de $2..$3" >&2; exit 2; }; }
+PD=${XDG_CONFIG_HOME:-$HOME/.config}/pomar-dock.conf
+pd(){ kreadconfig5 --file "$PD" --group Dock --key "$1" --default true; }
+pd_s(){ kwriteconfig5 --file "$PD" --group Dock --key "$1" "$([ "${2:-}" = sim ] && echo true || echo false)"; }
 efeito(){  # Gênio = magiclamp, Escala = kwin4_effect_squash (os dois do KWin 5.27)
   local liga=$1 desliga=$2
   kwriteconfig5 --file kwinrc --group Plugins --key "${liga}Enabled" true
@@ -23,6 +27,8 @@ case "${1:-estado}" in
     echo "tamanho=$(g icon-size)"; echo "ampliacao=$(g zoom-enabled)"; echo "ampliacao-nivel=$(g zoom-percent)"
     echo "posicao=$(g position)"; [ "$(g hide-mode)" = auto ] && echo ocultar=true || echo ocultar=false
     echo "efeito=$e"
+    echo "recentes=$(pd recentes)"; echo "animar=$(pd animar)"; echo "indicadores=$(pd indicadores)"
+    echo "minimizar-icone=$(pd minimizar-no-icone)"
     [ -x /usr/local/bin/macbook-widgets-mesa ] && /usr/local/bin/macbook-widgets-mesa --estado | sed 's/^/widgets-/'
     [ -x /usr/local/bin/macbook-palco ] && /usr/local/bin/macbook-palco estado | sed 's/^/palco-/'
     [ -x /usr/local/bin/macbook-janelas ] && /usr/local/bin/macbook-janelas estado | sed 's/^/janelas-/';;
@@ -31,6 +37,8 @@ case "${1:-estado}" in
   ampliacao-nivel) num "${2:-}" 110 200; s zoom-percent "$2";;
   posicao) case "${2:-}" in bottom|left|right) s position "$2";; *) exit 2;; esac;;
   ocultar) s hide-mode "$([ "${2:-}" = sim ] && echo auto || echo none)";;
+  recentes|animar|indicadores) case "${2:-}" in sim|nao) pd_s "$1" "$2";; *) exit 2;; esac;;
+  minimizar-icone) case "${2:-}" in sim|nao) pd_s minimizar-no-icone "$2";; *) exit 2;; esac;;
   efeito) case "${2:-}" in genio) efeito magiclamp kwin4_effect_squash;; escala) efeito kwin4_effect_squash magiclamp;; *) exit 2;; esac;;
   janelas-*) [ -x /usr/local/bin/macbook-janelas ] || exit 2
     exec /usr/local/bin/macbook-janelas "${1#janelas-}" "${2:-}";;
@@ -40,6 +48,7 @@ case "${1:-estado}" in
     exec /usr/local/bin/macbook-palco definir "${1#palco-}" "${2:-}";;
   padrao)  # tamanho, ampliação, posição e os atalhos originais
     s icon-size 48; s zoom-enabled true; s zoom-percent 150; s position bottom; s hide-mode none; efeito magiclamp kwin4_effect_squash
+    rm -f "$PD"
     MACBOOK_DOCK_PADRAO=1 /usr/local/bin/macbook-layout >/dev/null;;
-  *) echo "uso: macbook-dock estado|tamanho|ampliacao|ampliacao-nivel|posicao|ocultar|efeito|padrao" >&2; exit 2;;
+  *) echo "uso: macbook-dock estado|tamanho|ampliacao|ampliacao-nivel|posicao|ocultar|efeito|recentes|animar|indicadores|minimizar-icone|padrao" >&2; exit 2;;
 esac

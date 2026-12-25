@@ -54,7 +54,7 @@ INICIAIS = ['👍', '❤️', '😂', '🥰', '😊', '🙏', '😭', '😍', '�
 MAX_RECENTES = 36
 TERMINAIS = {'konsole', 'yakuake', 'xterm', 'uxterm', 'gnome-terminal', 'gnome-terminal-server', 'kitty',
              'alacritty', 'terminator', 'tilix', 'xfce4-terminal', 'urxvt', 'rxvt', 'st', 'wezterm', 'foot',
-             'qterminal', 'lxterminal', 'mate-terminal', 'cool-retro-term', 'guake', 'tilda', 'sakura'}
+             'qterminal', 'macbook-terminal', 'lxterminal', 'mate-terminal', 'cool-retro-term', 'guake', 'tilda', 'sakura'}
 
 
 def sem_acento(t):

@@ -81,7 +81,8 @@ PRIMEIRA_ANTIGA = {'arquivos.desktop', 'macbook-loja.desktop', 'google-chrome.de
                    'libreoffice-calc.desktop', 'libreoffice-impress.desktop', 'macbook-editor.desktop',
                    'macbook-calculadora.desktop', 'macbook-notas.desktop', 'macbook-lembretes.desktop',
                    'macbook-calendario.desktop', 'macbook-relogio.desktop', 'macbook-tempo.desktop',
-                   'bitwarden.desktop', 'org.kde.konsole.desktop', 'systemsettings.desktop'}
+                   'bitwarden.desktop', 'org.kde.konsole.desktop', 'macbook-terminal.desktop',
+                   'systemsettings.desktop'}
 
 # Categorias da vista Apps do macOS Tahoe, na ordem em que as pastas aparecem
 PRODUTIVIDADE, CRIATIVIDADE, ENTRETENIMENTO = 'Produtividade e Finanças', 'Criatividade', 'Entretenimento'
@@ -123,7 +124,8 @@ MAPA = {
     # Desenvolvedor
     'org.kde.kate.desktop': DESENVOLVEDOR, 'code.desktop': DESENVOLVEDOR, 'code_code.desktop': DESENVOLVEDOR,
     # Utilitários (a pasta "Utilitários" do Mac: Terminal, Monitor de Atividade, Utilitário de Disco…)
-    'org.kde.konsole.desktop': UTILITARIOS, 'macbook-monitor.desktop': UTILITARIOS,
+    'macbook-terminal.desktop': UTILITARIOS, 'org.kde.konsole.desktop': UTILITARIOS,
+    'macbook-monitor.desktop': UTILITARIOS,
     'macbook-discos.desktop': UTILITARIOS, 'macbook-captura.desktop': UTILITARIOS,
     'macbook-timemachine.desktop': UTILITARIOS, 'macbook-firewall.desktop': UTILITARIOS,
     'macbook-servidores.desktop': UTILITARIOS, 'macbook-protetor.desktop': UTILITARIOS,

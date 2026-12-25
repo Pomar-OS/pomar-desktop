@@ -83,7 +83,7 @@ L=$HOME/.config/plank/dock1/launchers; mkdir -p "$L"
 if [ "$(ls "$L" | grep -vc lixeira)" -lt 1 ] || [ "${MACBOOK_DOCK_PADRAO:-}" = 1 ]; then
   rm -f "$L"/*.dockitem; n=0
   for a in arquivos macbook-launchpad google-chrome youtube firefox firefox_firefox macbook-musica vlc macbook-previa macbook-fotos \
-           org.kde.okular libreoffice-startcenter org.kde.kate org.kde.kcalc org.kde.konsole macbook-loja systemsettings; do
+           org.kde.okular libreoffice-startcenter org.kde.kate org.kde.kcalc macbook-terminal macbook-loja systemsettings; do
     for d in /usr/local/share/applications /usr/share/applications /var/lib/snapd/desktop/applications; do
       [ -f "$d/$a.desktop" ] || continue
       n=$((n+1)); printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$d/$a.desktop" > "$L/$(printf %02d $n)-$a.dockitem"

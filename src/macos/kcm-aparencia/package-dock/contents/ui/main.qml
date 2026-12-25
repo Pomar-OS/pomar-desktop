@@ -90,11 +90,40 @@ KCM.SimpleKCM {
             onActivated: kcm.definir("efeito", model[index].v)
         }
 
+        // Dock do Pomar (plank-reloaded com recursos-macos.patch): ~/.config/pomar-dock.conf, vale na hora
+        QQC2.Switch {
+            Kirigami.FormData.label: " "
+            text: "Minimizar janelas no ícone do app"
+            checked: raiz.e["minimizar-icone"] !== "false"
+            onToggled: kcm.definir("minimizar-icone", checked ? "sim" : "nao")
+        }
+
         QQC2.Switch {
             Kirigami.FormData.label: " "
             text: "Ocultar e mostrar a Dock automaticamente"
             checked: raiz.e["ocultar"] === "true"
             onToggled: kcm.definir("ocultar", checked ? "sim" : "nao")
+        }
+
+        QQC2.Switch {
+            Kirigami.FormData.label: " "
+            text: "Animar ao abrir apps"
+            checked: raiz.e["animar"] !== "false"
+            onToggled: kcm.definir("animar", checked ? "sim" : "nao")
+        }
+
+        QQC2.Switch {
+            Kirigami.FormData.label: " "
+            text: "Mostrar indicadores de apps abertos"
+            checked: raiz.e["indicadores"] !== "false"
+            onToggled: kcm.definir("indicadores", checked ? "sim" : "nao")
+        }
+
+        QQC2.Switch {
+            Kirigami.FormData.label: " "
+            text: "Mostrar apps sugeridos e recentes na Dock"
+            checked: raiz.e["recentes"] !== "false"
+            onToggled: kcm.definir("recentes", checked ? "sim" : "nao")
         }
 
         // Widgets (pacote arquivos/widgets-mesa: macbook-widgets-mesa)
@@ -256,7 +285,7 @@ KCM.SimpleKCM {
         modal: true
         anchors.centerIn: parent
         standardButtons: QQC2.Dialog.Cancel | QQC2.Dialog.Ok
-        QQC2.Label { text: "Tamanho, ampliação, posição e os apps da Dock voltam ao padrão." }
+        QQC2.Label { text: "Tamanho, ampliação, posição, as opções acima e os apps da Dock voltam ao padrão." }
         onAccepted: kcm.padrao()
     }
 }

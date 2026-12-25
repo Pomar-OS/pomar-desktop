@@ -84,7 +84,7 @@ aplicar(){
   # novo (o tema derivado herda o MacTahoe claro/escuro; a Dock opaca e o Kvantum também têm as duas variantes)
   if command -v macbook-estilo >/dev/null 2>&1; then macbook-estilo atualizar --sem-dock >/dev/null 2>&1 || true; fi
   # Recarrega o que está aberto
-  [ -x /usr/local/bin/macbook-terminal-tema ] && /usr/local/bin/macbook-terminal-tema "$modo" >/dev/null 2>&1
+  # (o Terminal vigia ~/.config/macbook-aparencia e troca o perfil Básico sozinho)
   qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1
   qdbus org.kde.KGlobalSettings /KGlobalSettings notifyChange 0 0 >/dev/null 2>&1   # paleta
   qdbus org.kde.KGlobalSettings /KGlobalSettings notifyChange 2 0 >/dev/null 2>&1   # estilo

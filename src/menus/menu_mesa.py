@@ -707,8 +707,9 @@ class MenuMesa:
             a.item('Personalizar…', ativo=False)
         s = m.submenu('Serviços')
         if pasta:
-            s.item('Nova Janela do Terminal na Pasta', lambda: executar('konsole', '--workdir', um))
-            s.item('Nova Aba do Terminal na Pasta', lambda: executar('konsole', '--new-tab', '--workdir', um))
+            t = 'macbook-terminal' if shutil.which('macbook-terminal') else 'konsole'   # Konsole: reserva
+            s.item('Nova Janela do Terminal na Pasta', lambda: executar(t, '--workdir', um))
+            s.item('Nova Aba do Terminal na Pasta', lambda: executar(t, '--new-tab', '--workdir', um))
         elif n == 1 and imagens:
             s.item('Definir Imagem como Plano de Fundo', lambda: executar('macbook-fundo', 'aplicar', um))
         else:
