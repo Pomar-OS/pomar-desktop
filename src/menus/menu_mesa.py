@@ -689,8 +689,11 @@ class MenuMesa:
                lambda: self.olhar(caminhos))
         m.separador()
         m.item('Copiar' if n == 1 else f'Copiar {n} Itens', lambda: self.copiar(caminhos))
-        arquivos = all(os.path.isfile(c) for c in caminhos)
-        m.item('Compartilhar…', lambda: self.compartilhar(caminhos), ativo=arquivos and bool(shutil.which('xdg-email')))
+        if macmenu:
+            macmenu.menu_compartilhar(m, caminhos, self.compartilhar_por_perto, self.compartilhar)
+        else:
+            m.item('Compartilhar…', lambda: self.compartilhar(caminhos),
+                   ativo=all(os.path.isfile(c) for c in caminhos) and bool(shutil.which('xdg-email')))
         if n > 1:
             m.item(f'Nova Pasta com Seleção ({n} Itens)', lambda: self.pasta_com_selecao(caminhos))
         m.separador()
@@ -782,6 +785,10 @@ class MenuMesa:
             self.app.clipboard().setMimeData(mime_copia(caminhos))
             return True
         return executar(sys.executable, os.path.abspath(__file__), '--segurar-copia', *caminhos)
+
+    def compartilhar_por_perto(self, caminhos):
+        """AirDrop/Aparelhos por Perto: a folha do Tossbox (macbook-compartilhar)."""
+        return executar('macbook-compartilhar', *caminhos)
 
     def compartilhar(self, caminhos):
         args = ['xdg-email']
@@ -896,6 +903,42 @@ def ler_args(argv):
     return e
 
 
+def _arquivo_instancia():
+    base = os.environ.get('XDG_RUNTIME_DIR') or f'/tmp/macbook-menu-mesa-{os.getuid()}'
+    os.makedirs(base, exist_ok=True)
+    return os.path.join(base, 'macbook-menu-mesa.pid')
+
+
+def fechar_menu_anterior():
+    """Só um menu da Mesa aberto por vez: um clique direito novo fecha o menu anterior que ainda esteja aberto."""
+    arq = _arquivo_instancia()
+    try:
+        antigo = int(open(arq).read().strip() or 0)
+    except (OSError, ValueError):
+        antigo = 0
+    if antigo and antigo != os.getpid():
+        try:
+            cmd = open(f'/proc/{antigo}/cmdline', 'rb').read().split(b'\0')
+            if any(b'macbook-menu-mesa' in c for c in cmd):
+                os.kill(antigo, 15)
+        except (OSError, ProcessLookupError):
+            pass
+    try:
+        with open(arq, 'w') as f:
+            f.write(str(os.getpid()))
+    except OSError:
+        pass
+
+
+def soltar_instancia():
+    arq = _arquivo_instancia()
+    try:
+        if int(open(arq).read().strip() or 0) == os.getpid():
+            os.remove(arq)
+    except (OSError, ValueError):
+        pass
+
+
 def main():
     if '--version' in sys.argv:
         print(f'macbook-menu-mesa {VERSAO}')
@@ -924,7 +967,11 @@ def main():
         print(__doc__)
         return 2
     pos = QPoint(e['x'], e['y']) if e['x'] is not None and e['y'] is not None else QCursor.pos()
-    menu.mostrar(pos)
+    fechar_menu_anterior()
+    try:
+        menu.mostrar(pos)
+    finally:
+        soltar_instancia()
     if mm.continuar:
         return app.exec_()
     return 0

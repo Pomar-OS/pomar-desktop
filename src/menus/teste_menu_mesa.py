@@ -51,7 +51,7 @@ def apps_falsos():
 
 
 def main():
-    from PyQt5.QtCore import QMimeData, QUrl
+    from PyQt5.QtCore import QMimeData, QPoint, QUrl
     from PyQt5.QtWidgets import QApplication
     app = QApplication(sys.argv[:1])
     spec = spec_from_file_location('menu_mesa', MM, loader=SourceFileLoader('menu_mesa', str(MM)))
@@ -62,6 +62,8 @@ def main():
     chamadas = []
     mm.executar = lambda *a: chamadas.append(list(a)) or True
     apps_falsos()
+    PERTO = mm.macmenu.nome_marca('compartilhar.item', 'Aparelhos por Perto')   # AirDrop na marca apple
+    MAIL = mm.macmenu.nome_marca('mail', 'Correio')
 
     def novo(estado=None):
         e = {'id': 71, 'ordem': 0, 'tamanho': 3, 'espaco': 1, 'previas': True}
@@ -254,9 +256,30 @@ def main():
         t = mm.textos(novo().menu_itens([a]))
         esperado = ['Abrir', ['Abrir com', ['Editor de Texto (padrão)', '—', 'Outro Editor', '—', 'Outro…']], '—',
                     'Mover para a Lixeira', '—', 'Obter Informações', 'Renomear', 'Comprimir “a.txt”', 'Duplicar',
-                    'Criar Atalho', 'Visualização Rápida', '—', 'Copiar', 'Compartilhar…', '—', '[etiquetas]',
-                    'Etiquetas…', '—', ['Ações Rápidas', ['Personalizar…']], ['Serviços', ['Nenhum Serviço Aplicável']]]
+                    'Criar Atalho', 'Visualização Rápida', '—', 'Copiar', ['Compartilhar', [PERTO, MAIL]], '—',
+                    '[etiquetas]', 'Etiquetas…', '—', ['Ações Rápidas', ['Personalizar…']],
+                    ['Serviços', ['Nenhum Serviço Aplicável']]]
         assert t == esperado, t
+
+    @caso
+    def compartilhar_por_perto_e_por_email():
+        limpar_mesa()
+        a = arquivo('a.txt')
+        p = MESA / 'Pasta'
+        p.mkdir()
+        tossbox = bool(mm.shutil.which('macbook-compartilhar'))
+        m = novo().menu_itens([a, str(p)])
+        x = mm.achar(m, 'Compartilhar', PERTO)
+        assert x.isEnabled() == tossbox, 'arquivo e pasta pelo Tossbox'
+        assert not mm.achar(m, 'Compartilhar', MAIL).isEnabled(), 'pasta por e-mail'
+        chamadas.clear()
+        x.trigger()
+        if tossbox:
+            assert ['macbook-compartilhar', a, str(p)] in chamadas, chamadas
+        m = novo().menu_itens([a])
+        mm.achar(m, 'Compartilhar', MAIL).trigger()
+        if mm.shutil.which('xdg-email'):
+            assert ['xdg-email', '--attach', a] in chamadas, chamadas
 
     @caso
     def menu_de_pasta():
@@ -389,6 +412,49 @@ def main():
         assert e['pasta'] == str(MESA) and e['ordem'] == -1 and e['tamanho'] == 6 and e['previas'] is False, e
 
     so = os.environ.get('SO', '')
+    @caso
+    def um_menu_por_vez_e_menu_esquecido_fecha():
+        import subprocess as sp, time
+        from PyQt5.QtCore import QTimer
+        os.environ['XDG_RUNTIME_DIR'] = str(BASE)
+        antigo = sp.Popen([sys.executable, '-c', 'import time; time.sleep(60)', 'macbook-menu-mesa'])
+        outro = sp.Popen([sys.executable, '-c', 'import time; time.sleep(60)', 'outro-programa'])
+        try:
+            arq = Path(mm._arquivo_instancia())
+            arq.write_text(str(antigo.pid))
+            mm.fechar_menu_anterior()
+            antigo.wait(timeout=5)
+            assert arq.read_text() == str(os.getpid()), 'o menu novo vira o atual'
+            arq.write_text(str(outro.pid))
+            mm.fechar_menu_anterior()
+            time.sleep(0.3)
+            assert outro.poll() is None, 'nunca encerra um processo que não é o menu da Mesa'
+            mm.soltar_instancia()
+            assert not arq.exists()
+        finally:
+            for p in (antigo, outro):
+                if p.poll() is None:
+                    p.kill()
+        # menu esquecido: sem o cursor por perto, fecha sozinho
+        lib = mm.macmenu
+        lib.TEMPO_MENU_ESQUECIDO_MS = 600
+        cursor_real = lib.QCursor
+
+        class CursorLonge:
+            @staticmethod
+            def pos():
+                return QPoint(99999, 99999)
+        lib.QCursor = CursorLonge
+        m = novo().menu_mesa()
+        t0 = time.time()
+        QTimer.singleShot(5000, m.close)
+        try:
+            m.mostrar(QPoint(100, 100))
+        finally:
+            lib.QCursor = cursor_real
+            lib.TEMPO_MENU_ESQUECIDO_MS = 30_000
+        assert time.time() - t0 < 3, 'o menu esquecido devia fechar sozinho em ~0,6 s'
+
     sel = [c for c in casos if so in c.__name__]
     ok = 0
     for c in sel:
