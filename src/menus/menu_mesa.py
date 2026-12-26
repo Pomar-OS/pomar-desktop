@@ -787,7 +787,7 @@ class MenuMesa:
         return executar(sys.executable, os.path.abspath(__file__), '--segurar-copia', *caminhos)
 
     def compartilhar_por_perto(self, caminhos):
-        """AirDrop/Aparelhos por Perto: a folha do Tossbox (macbook-compartilhar)."""
+        """Compartilhar ▸ Tossbox: a folha do Tossbox (macbook-compartilhar)."""
         return executar('macbook-compartilhar', *caminhos)
 
     def compartilhar(self, caminhos):

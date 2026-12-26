@@ -62,7 +62,7 @@ def main():
     chamadas = []
     mm.executar = lambda *a: chamadas.append(list(a)) or True
     apps_falsos()
-    PERTO = mm.macmenu.nome_marca('compartilhar.item', 'Aparelhos por Perto')   # AirDrop na marca apple
+    PERTO = mm.macmenu.nome_marca('compartilhar.item', 'Tossbox')   # o nome muda com a marca
     MAIL = mm.macmenu.nome_marca('mail', 'Correio')
 
     def novo(estado=None):
